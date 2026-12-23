@@ -1,0 +1,150 @@
+# cognitive-ledger
+
+> **Audit-trail engine for personal & investment decisions** — 가설(hypothesis) · 확신도(confidence) · 인지편향(bias)을 기록하고 감사하는 원본(original) 오픈소스 도구
+
+[![Demo](https://img.shields.io/badge/demo-GitHub%20Pages-0d9488)](https://leeyoungjin-git.github.io/cognitive-ledger/)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
+![Dependencies](https://img.shields.io/badge/dependencies-none-12b76a)
+![Tests](https://img.shields.io/badge/tests-unittest%2015%20passing-12b76a)
+
+**라이브 데모(placeholder)** → <https://leeyoungjin-git.github.io/cognitive-ledger/>
+*(저장소 Settings → Pages → Branch `main` / folder `/docs` 를 활성화하면 바로 열립니다.)*
+
+---
+
+## 아이디어 — 내부통제의 "감사 추적(Audit Trail)"을 개인 의사결정에
+
+재무보고 내부통제(ICFR)는 모든 처리를 **근거·승인·사후 검토**로 추적합니다.
+그런데 정작 우리의 투자·사업·커리어·학습 결정은 이렇게 남지 않습니다.
+
+> "그때 내가 그렇게 판단한 이유가 뭐였지? 얼마나 확신했었지? 결과는 어땠지?"
+
+`cognitive-ledger` 는 의사결정 1건을 **JSON 한 줄(JSONL)** 로 남기고,
+나중에 **예측의 정확성(calibration)** 과 **편향(bias)** 을 감사합니다.
+
+### 무엇을 계산하나요?
+
+| 지표 | 정의 | 읽는 법 |
+|---|---|---|
+| **Brier Score** | 평균((확신도 − 실제 결과)²) — 적중 1 · 부분 적중 0.5 · 빗나감 0 | 0에 가까울수록 예측이 정확. `<0.10` 우수, `<0.20` 양호, `<0.25` 보통 |
+| **과신 갭 (Overconfidence Gap)** | 평균 확신도 − 실제 적중률 | `+`면 과신, `−`면 과소. ±5%p 안이면 양호 |
+| **Calibration Buckets** | 확신도 구간 `0–50 / 50–70 / 70–85 / 85–100%` 별 결정 수·평균 확신도·실제 적중률·갭 | 각 구간에서 "확신도 ≈ 적중률"이면 보정이 잘 된 것 |
+| **분야별 정확도** | 투자·사업·커리어·학습 별 확신도·적중률·갭·Brier·기회비용 | 어느 영역에서 특히 과신하는지 |
+| **Missed Opportunity-Cost Review** | 적중하지 못한 결정(빗나감·부분 적중)을 기회비용 내림차순으로 정리 | "무엇이 빗나갔고, 그 대가는 얼마였나" |
+| **검토 기한 경과 알림** | 평가 대기(pending) 중 검토일이 지난 결정 | 결과를 기록할 때가 된 결정 |
+
+- 리포트: 요약 카드 + **인라인 SVG 보정 곡선(calibration curve)** + 구간별 표 + 분야별 표 +
+  놓친 기회비용 리뷰 + **필터·검색 가능한 의사결정 감사로그 테이블**
+- 산출물은 외부 CSS·JS·폰트 요청이 없는 **단일 HTML**(`docs/index.html`)입니다.
+
+---
+
+## 빠른 시작
+
+```bash
+# 1) 샘플 데이터(15건)로 즉시 실행 — 표준 라이브러리만 사용
+python3 scripts/audit_decisions.py --as-of 2026-12-23
+
+# 2) 경로 지정 + 기준일 지정
+python3 scripts/audit_decisions.py \
+  --input data/sample_decisions.jsonl \
+  --output docs/index.html \
+  --as-of 2026-12-23
+
+# 3) 단위 테스트
+python3 -m unittest discover -s tests -v
+```
+
+실행 결과(샘플, 기준일 2026-12-23):
+
+```text
+입력: sample_decisions.jsonl | 결정 15건 (평가 완료 13 · 대기 2) | 기준일 2026-12-23
+평균 확신도 66.5% | 실제 적중률 50.0% | 과신 갭 +16.5%p
+Brier score 0.198 (양호 (<0.20)) | 기회비용 합계 5,800,000원 | 놓친 기회비용 3,020,000원
+
+[보정(Calibration) 버킷]
+  구간           결정      평균 확신도      실제 적중률         갭
+  0–50%          1        45.0%        0.0%    +45.0%p
+  50–70%         6        58.3%       33.3%    +25.0%p
+  70–85%         4        73.5%       87.5%    -14.0%p
+  85–100%        2        87.5%       50.0%    +37.5%p
+...
+```
+
+- 종료코드: `0` 정상, `2` 입력·필드 오류 (몇 번째 줄, 어떤 필드인지 stderr에 출력)
+
+---
+
+## 입력 스키마 (`data/sample_decisions.jsonl`)
+
+의사결정 1건 = JSON 1줄. 모든 필드가 필수입니다.
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `id` | string | 결정 ID (예: `CL-2026-001`) |
+| `date` | `YYYY-MM-DD` | 결정한 날짜 |
+| `category` | string | `investment` / `business` / `career` / `learning` (그 외 라벨도 허용) |
+| `hypothesis` | string | 검증 가능한 가설 ("~하면 ~할 것이다") |
+| `confidence_pct` | int 0–100 | 그때의 확신도(%) |
+| `opportunity_cost` | int ≥ 0 | 다른 선택을 포기한 비용 추정(원) |
+| `outcome_status` | string | `hit` / `partial` / `miss` / `pending` |
+| `actual_result` | string | 실제로 일어난 일 (평가 대기면 빈 문자열) |
+| `review_date` | `YYYY-MM-DD` | 결과를 검토할 날짜 |
+
+```json
+{"id":"CL-2026-001","date":"2026-01-15","category":"investment","hypothesis":"변동성이 커질 때 지수 ETF 분할매수 유지가 현금 대기보다 유리하다","confidence_pct":72,"opportunity_cost":450000,"outcome_status":"hit","actual_result":"6개월 후 지수 +9.4%, 분할매수 수익률 +6.1%","review_date":"2026-07-15"}
+```
+
+- 샘플 데이터 **15건**은 투자 4 · 사업 4 · 커리어 3 · 학습 4 로 구성된 **합성(synthetic)** 기록입니다.
+  실존 거래·계좌·개인 정보는 없습니다.
+
+---
+
+## 프로젝트 구조
+
+```text
+cognitive-ledger/
+├── data/
+│   └── sample_decisions.jsonl    # 합성 의사결정 15건 (투자·사업·커리어·학습)
+├── scripts/
+│   └── audit_decisions.py        # 분석 + SVG 보정곡선 + HTML 리포트 (stdlib only)
+├── tests/
+│   └── test_audit.py             # 단위 테스트 15개 (unittest)
+├── docs/
+│   └── index.html                # 생성된 리포트 (GitHub Pages 루트)
+├── .gitignore
+└── README.md
+```
+
+---
+
+## 테스트
+
+```text
+$ python3 -m unittest discover -s tests -v
+...
+Ran 15 tests in 0.002s
+
+OK
+```
+
+검증 항목: 버킷 경계(0/50/70/85/100), JSONL 로딩·필드 검증, 평균 확신도/적중률/과신 갭,
+Brier score 계산(알려진 값 0.14), 구간별 보정 집계, 분야별 집계, 놓친 기회비용 정렬,
+검토 기한 경과 판정, HTML 산출물 요소, CLI 종료코드(오류 2 / 정상 0).
+
+---
+
+## 로드맵
+
+- [ ] 다중 사용자/팀 모드: 결정 리뷰 회의(decision review)용 주간 요약
+- [ ] `pending` 결정 자동 알림 (검토일 기준)
+- [ ] 보정 곡선에 신뢰구간(표본 수 기반) 표시
+- [ ] CSV/Notion 내보내기·가져오기
+- [ ] 다국어 UI(영어 라벨 병기)
+
+---
+
+## 주의
+
+- 이 도구는 기록·성찰 보조 도구이며 투자·법률·세무 조언이 아닙니다.
+- 샘플 데이터는 전부 합성이며 실존 개인·기업 정보를 포함하지 않습니다.
