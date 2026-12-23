@@ -14,6 +14,10 @@ v0.4 추가
   · Related Open-Source Demos 바닥글 — 6개 공개 데모 상호 링크
   · 모발일(≤480px) 레이아웃 보정
 
+v0.5 추가
+  · `샘플 데이터 복원` 버튼 — localStorage를 편집/초기화한 사용자가 한 번에
+    쇼케이스 데이터셋으로 되돌아갈 수 있다 (localStorage 키 제거 + 필터·검색 초기화)
+
 사용 예:
     python3 scripts/audit_decisions.py
     python3 scripts/audit_decisions.py --input data/sample_decisions.jsonl --output docs/index.html
@@ -855,6 +859,20 @@ REPORT_JS = r"""(function () {
   });
   $("exportBtn").addEventListener("click", exportJsonl);
   $("csvExportBtn").addEventListener("click", exportCsv);
+  // v0.5 — 샘플 데이터 복원: localStorage의 내 기록을 지우고 쇼케이스 데이터셋으로 되돌린다
+  function restoreSample() {
+    var removed = state.user.length;
+    state.user = [];
+    state.cat = "all";
+    state.status = "all";
+    state.q = "";
+    if ($("logSearch")) $("logSearch").value = "";
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch (err) { storageOk = false; }
+    render();
+    setMsg("샘플 데이터로 복원했습니다 — localStorage의 내 기록 " + removed + "건을 지우고 쇼케이스 데이터셋(" + baseDecisions.length + "건)으로 돌아갔습니다.", "ok");
+  }
+  var restoreBtn = $("restoreBtn");
+  if (restoreBtn) restoreBtn.addEventListener("click", restoreSample);
   var importInput = $("importInput");
   $("importBtn").addEventListener("click", function () { importInput.click(); });
   importInput.addEventListener("change", function () {
@@ -1114,7 +1132,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
 <body>
 <header class="top">
   <div class="wrap">
-    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.4</p>
+    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.5</p>
     <h1>의사결정 감사로그 · 인지편향 리포트 <span class="tag">샘플 데이터</span></h1>
     <p class="sub">기준일 {esc(a['as_of'].isoformat())} · 결정 {a['n_total']}건 (평가 완료 {a['n_scored']} · 대기 {a['n_pending']}) · 합성(synthetic) 의사결정 기록</p>
   </div>
@@ -1139,12 +1157,13 @@ def render_html(decisions: list[dict], a: dict) -> str:
         <button type="button" class="btn" id="csvExportBtn">CSV 내보내기</button>
         <button type="button" class="btn" id="importBtn">JSONL 가져오기</button>
         <button type="button" class="btn ghost" id="clearBtn">내 기록 전체 삭제</button>
+        <button type="button" class="btn ghost" id="restoreBtn" title="localStorage의 내 기록을 지우고 쇼케이스 샘플 데이터셋으로 되돌립니다">샘플 데이터 복원</button>
         <input type="file" id="importInput" class="sr-only" accept=".jsonl,.json,.txt,.ndjson" aria-label="JSONL 파일 가져오기">
         <span class="user-count">내 기록 <strong id="userCount">0</strong>건</span>
       </div>
     </form>
     <p class="form-msg" id="formMsg">기록을 추가하면 Brier score · 과신 갭 · 보정 곡선 · 감사로그가 즉시 다시 계산됩니다. 데이터는 이 브라우저의 localStorage에만 남고 어디로도 전송되지 않습니다.</p>
-    <p class="note">내보낸 <code>.jsonl</code> 파일은 <code>data/sample_decisions.jsonl</code> 과 같은 형식이므로 그대로 <code>data/</code> 폴더에 추가해 커밋하면 다음 리포트 생성에 반영됩니다. <code>CSV 내보내기</code> 는 같은 레코드를 UTF-8 BOM CSV로 내려받아 Excel·Google Sheets에서 바로 열 수 있습니다.</p>
+    <p class="note">내보낸 <code>.jsonl</code> 파일은 <code>data/sample_decisions.jsonl</code> 과 같은 형식이므로 그대로 <code>data/</code> 폴더에 추가해 커밋하면 다음 리포트 생성에 반영됩니다. <code>CSV 내보내기</code> 는 같은 레코드를 UTF-8 BOM CSV로 내려받아 Excel·Google Sheets에서 바로 열 수 있습니다. <code>샘플 데이터 복원</code> 은 localStorage의 내 기록을 지우고 쇼케이스 데이터셋으로 되돌립니다.</p>
   </section>
   <div class="grid2">
     <section class="panel">

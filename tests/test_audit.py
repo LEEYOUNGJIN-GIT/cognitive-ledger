@@ -193,6 +193,19 @@ class TestAnalytics(unittest.TestCase):
                      "saksin-motion-diff", "yoga-pose-check-poc"):
             self.assertIn(f"https://leeyoungjin-git.github.io/{slug}/", doc)
 
+    def test_v05_restore_sample_button(self):
+        doc = audit.render_html(self.decisions, self.a)
+        for needle in ('id="restoreBtn"', "샘플 데이터 복원", "function restoreSample",
+                       "localStorage.removeItem(STORAGE_KEY)", "restoreBtn.addEventListener",
+                       "v0.5"):
+            self.assertIn(needle, doc)
+        # restore resets filters/search and re-renders from the embedded showcase set
+        self.assertIn("state.cat = \"all\"", doc)
+        self.assertIn("state.user = []", doc)
+        self.assertIn("baseDecisions.length", doc)
+        # showcase dataset still embedded for one-click restore
+        self.assertIn('id="initialDecisions"', doc)
+
 
 class TestCLI(unittest.TestCase):
     def test_missing_input_returns_2(self):
