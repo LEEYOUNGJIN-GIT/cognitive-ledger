@@ -9,6 +9,11 @@
   · 놓친 기회비용(missed opportunity-cost) 리뷰
 를 계산하고, 터미널 요약 + `docs/index.html` 리포트를 생성한다.
 
+v0.4 추가
+  · CSV 내보내기 버튼 (JSONL 옆에 원클릭 내보내기, Excel용 UTF-8 BOM)
+  · Related Open-Source Demos 바닥글 — 6개 공개 데모 상호 링크
+  · 모발일(≤480px) 레이아웃 보정
+
 사용 예:
     python3 scripts/audit_decisions.py
     python3 scripts/audit_decisions.py --input data/sample_decisions.jsonl --output docs/index.html
@@ -33,6 +38,33 @@ REQUIRED_FIELDS = (
 )
 OUTCOME_SCORE = {"hit": 1.0, "partial": 0.5, "miss": 0.0}
 VALID_OUTCOMES = {"hit", "partial", "miss", "pending"}
+
+DEMO_BASE = "https://leeyoungjin-git.github.io/"
+SISTER_DEMOS = [
+    ("g2b-b2b-kpi-template", "G2B·B2B KPI Dashboard", "주간 KPI·실적 대시보드 템플릿"),
+    ("icfr-control-tester", "ICFR Control Tester", "전표 이상치·SoD 내부통제 테스트"),
+    ("cognitive-ledger", "Cognitive Ledger", "의사결정 감사로그·인지편향 분석"),
+    ("personal-stress-engine", "Personal Stress Engine", "금리·환율·물가 → 현금흐름 스트레스 테스트"),
+    ("saksin-motion-diff", "Sākṣin Motion Diff", "프라이버시 우선 모션 델타 라이브러리"),
+    ("yoga-pose-check-poc", "Yoga Pose Check PoC", "온디바이스 요가 자세 각도 PoC"),
+]
+
+
+def related_demos_nav(current: str) -> str:
+    """모든 공개 데모가 공유하는 'Related Open-Source Demos' 바닥글."""
+    items = []
+    for slug, name, desc in SISTER_DEMOS:
+        cur = ' aria-current="page"' if slug == current else ""
+        items.append(
+            f'<li><a href="{DEMO_BASE}{slug}/"{cur} title="{html.escape(desc)}">{html.escape(name)}</a></li>'
+        )
+    return (
+        '<nav class="related-demos" aria-label="Related Open-Source Demos">\n'
+        '    <p class="rd-title">Related Open-Source Demos</p>\n'
+        '    <p class="rd-sub">같은 시리즈의 다른 오픈소스 데모 6종 — 모두 표준 라이브러리만 쓰는 무의존(zero-dependency) 데모입니다.</p>\n'
+        '    <ul class="rd-list">' + "".join(items) + '</ul>\n'
+        '  </nav>'
+    )
 OUTCOME_LABEL = {"hit": "적중", "partial": "부분 적중", "miss": "빗나감", "pending": "평가 대기"}
 CATEGORY_LABEL = {"investment": "투자", "business": "사업", "career": "커리어", "learning": "학습"}
 # (하한 이상, 상한 미만, 라벨) — 마지막 버킷은 100 포함
@@ -365,6 +397,16 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
 .row-del{border:1px solid #fecdca;background:#fff;color:#b42318;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer}
 .pill.user{background:#ccfbf1;color:#0f766e;margin-left:4px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.related-demos{margin:4px 0 0;padding:14px 16px;border:1px solid #e4e7ec;border-radius:14px;background:#fff}
+.related-demos .rd-title{margin:0;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#667085}
+.related-demos .rd-sub{margin:4px 0 10px;font-size:12px;color:#667085}
+.related-demos .rd-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.related-demos a{display:inline-block;text-decoration:none;color:#344054;border:1px solid #e4e7ec;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;line-height:1.35}
+.related-demos a:hover{border-color:#475467;color:#101828}
+.related-demos a[aria-current="page"]{background:#101828;border-color:#101828;color:#fff}
+@media (max-width:480px){.top h1{font-size:22px}.panel{padding:16px 14px}.card .value{font-size:21px}.search{min-width:0;width:100%;margin-left:0}.user-count{margin-left:0}}
+@media (max-width:420px){.related-demos{padding:12px}.related-demos .rd-sub{font-size:11.5px}.related-demos a{font-size:11.5px;padding:4px 9px}}
+@media print{body{background:#fff}.top{background:#fff;color:#101828;padding:14px 0 10px;border-bottom:2px solid #101828}.top .eyebrow,.top .sub{color:#475467}.related-demos{display:none!important}.panel,.card{box-shadow:none;border-color:#98a2b3;break-inside:avoid}main{padding:12px 0}.table-wrap{overflow:visible}}
 """
 
 REPORT_JS = r"""(function () {
@@ -735,6 +777,31 @@ REPORT_JS = r"""(function () {
     setMsg("JSONL 내보내기: " + rows.length + "건 — 내려받은 파일을 data/ 에 추가해 커밋할 수 있습니다.", "ok");
   }
 
+  function csvCell(v) {
+    var s = (v === null || v === undefined) ? "" : String(v);
+    if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function exportCsv() {
+    var rows = state.user.length ? state.user : baseDecisions;
+    var cols = ["id", "date", "category", "hypothesis", "confidence_pct", "opportunity_cost", "outcome_status", "actual_result", "review_date"];
+    var lines = [cols.join(",")];
+    rows.forEach(function (d) {
+      lines.push(cols.map(function (k) { return csvCell(d[k]); }).join(","));
+    });
+    var blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], {type: "text/csv;charset=utf-8"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = (state.user.length ? "decisions_user_" : "decisions_all_") + AS_OF + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setMsg("CSV 내보내기: " + rows.length + "건 — Excel·Google Sheets에서 바로 열 수 있습니다 (UTF-8 BOM).", "ok");
+  }
+
   function importJsonl(text, fileName) {
     try {
       var lines = text.split(/\r?\n/);
@@ -787,6 +854,7 @@ REPORT_JS = r"""(function () {
     setMsg("내 기록을 모두 지웠습니다 (샘플 데이터는 그대로입니다).", "");
   });
   $("exportBtn").addEventListener("click", exportJsonl);
+  $("csvExportBtn").addEventListener("click", exportCsv);
   var importInput = $("importInput");
   $("importBtn").addEventListener("click", function () { importInput.click(); });
   importInput.addEventListener("change", function () {
@@ -1046,7 +1114,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
 <body>
 <header class="top">
   <div class="wrap">
-    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.3</p>
+    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.4</p>
     <h1>의사결정 감사로그 · 인지편향 리포트 <span class="tag">샘플 데이터</span></h1>
     <p class="sub">기준일 {esc(a['as_of'].isoformat())} · 결정 {a['n_total']}건 (평가 완료 {a['n_scored']} · 대기 {a['n_pending']}) · 합성(synthetic) 의사결정 기록</p>
   </div>
@@ -1068,6 +1136,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
       <div class="form-actions">
         <button type="submit" class="btn primary">기록 추가 → 지표 즉시 갱신</button>
         <button type="button" class="btn" id="exportBtn">JSONL 내보내기</button>
+        <button type="button" class="btn" id="csvExportBtn">CSV 내보내기</button>
         <button type="button" class="btn" id="importBtn">JSONL 가져오기</button>
         <button type="button" class="btn ghost" id="clearBtn">내 기록 전체 삭제</button>
         <input type="file" id="importInput" class="sr-only" accept=".jsonl,.json,.txt,.ndjson" aria-label="JSONL 파일 가져오기">
@@ -1075,7 +1144,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
       </div>
     </form>
     <p class="form-msg" id="formMsg">기록을 추가하면 Brier score · 과신 갭 · 보정 곡선 · 감사로그가 즉시 다시 계산됩니다. 데이터는 이 브라우저의 localStorage에만 남고 어디로도 전송되지 않습니다.</p>
-    <p class="note">내보낸 <code>.jsonl</code> 파일은 <code>data/sample_decisions.jsonl</code> 과 같은 형식이므로 그대로 <code>data/</code> 폴더에 추가해 커밋하면 다음 리포트 생성에 반영됩니다.</p>
+    <p class="note">내보낸 <code>.jsonl</code> 파일은 <code>data/sample_decisions.jsonl</code> 과 같은 형식이므로 그대로 <code>data/</code> 폴더에 추가해 커밋하면 다음 리포트 생성에 반영됩니다. <code>CSV 내보내기</code> 는 같은 레코드를 UTF-8 BOM CSV로 내려받아 Excel·Google Sheets에서 바로 열 수 있습니다.</p>
   </section>
   <div class="grid2">
     <section class="panel">
@@ -1120,6 +1189,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
       </table>
     </div>
   </section>
+  {related_demos_nav("cognitive-ledger")}
   <footer>
     <p>이 리포트는 <code>scripts/audit_decisions.py</code> 가 <code>data/sample_decisions.jsonl</code> 로부터 자동 생성했습니다(표준 라이브러리만 사용, 외부 요청 없음). 데이터는 합성 샘플입니다. 투자·법률 조언이 아닙니다.</p>
   </footer>

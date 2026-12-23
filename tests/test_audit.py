@@ -182,6 +182,17 @@ class TestAnalytics(unittest.TestCase):
         doc = audit.render_html(self.decisions, self.a)
         self.assertIn('var AS_OF = "2026-12-23";', doc)
 
+    def test_v04_csv_export_and_related_demos(self):
+        doc = audit.render_html(self.decisions, self.a)
+        for needle in ('id="csvExportBtn"', "function exportCsv", "text/csv", "csvCell",
+                       "\\ufeff", "related-demos", "Related Open-Source Demos"):
+            self.assertIn(needle, doc)
+        self.assertIn('href="https://leeyoungjin-git.github.io/cognitive-ledger/" aria-current="page"',
+                      doc)
+        for slug in ("g2b-b2b-kpi-template", "icfr-control-tester", "personal-stress-engine",
+                     "saksin-motion-diff", "yoga-pose-check-poc"):
+            self.assertIn(f"https://leeyoungjin-git.github.io/{slug}/", doc)
+
 
 class TestCLI(unittest.TestCase):
     def test_missing_input_returns_2(self):

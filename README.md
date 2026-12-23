@@ -5,7 +5,7 @@
 [![Demo](https://img.shields.io/badge/demo-GitHub%20Pages-0d9488)](https://leeyoungjin-git.github.io/cognitive-ledger/)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-12b76a)
-![Tests](https://img.shields.io/badge/tests-unittest%2015%20passing-12b76a)
+![Tests](https://img.shields.io/badge/tests-unittest%2019%20passing-12b76a)
 
 **라이브 데모** → <https://leeyoungjin-git.github.io/cognitive-ledger/>
 *(GitHub Pages — `main` 브랜치 `/docs` 폴더에서 자동 배포. `python3 scripts/audit_decisions.py` 로 `docs/index.html` 을 다시 만들고 커밋하면 사이트에 반영됩니다.)*
@@ -17,7 +17,15 @@
 | **새 결정 기록 폼** | 날짜·분야·가설·확신도·기회비용·결과·검토일을 입력하면 **localStorage**에 저장되고 Brier score · 과신 갭 · 보정 곡선 · 분야별 표 · 감사로그가 즉시 다시 계산 |
 | **JSONL 내보내기 / 가져오기** | 내 기록을 `.jsonl`로 내려받아 `data/` 에 그대로 추가해 커밋하거나, 기존 JSONL을 가져와 합치기 (중복 ID 건너뜀·필드 검증) |
 | **내 기록 관리** | 감사로그에서 행 단위 삭제 / 전체 삭제, 필터·검색과 연동 |
-| **테스트** | `python3 -m unittest discover -s tests` — 18개 테스트 (기존 15 + v0.3 인터랙티브 3) |
+| **테스트** | `python3 -m unittest discover -s tests` — 19개 테스트 (기존 15 + v0.3 인터랙티브 3 + v0.4 CSV·관련 데모 1) |
+
+### v0.4 — CSV 내보내기 + Related Open-Source Demos
+
+| 기능 | 설명 |
+|---|---|
+| **CSV 내보내기** | `CSV 내보내기` 버튼으로 같은 레코드를 UTF-8 BOM CSV로 내려받아 Excel·Google Sheets에서 바로 열기 (쉼표·따옴표·줄바꿈 자동 이스케이프) |
+| **Related Open-Source Demos 바닥글** | 같은 시리즈의 공개 데모 6종 상호 링크 (현재 페이지는 `aria-current` 로 표시) |
+| **모바일 보정** | ≤480px 폭에서 검색 입력·제목·카드 크기를 조정해 가로 스크롤이 없습니다 |
 
 ---
 
@@ -132,7 +140,7 @@ cognitive-ledger/
 ```text
 $ python3 -m unittest discover -s tests -v
 ...
-Ran 15 tests in 0.002s
+Ran 19 tests in 0.002s
 
 OK
 ```
@@ -148,8 +156,23 @@ Brier score 계산(알려진 값 0.14), 구간별 보정 집계, 분야별 집�
 - [ ] 다중 사용자/팀 모드: 결정 리뷰 회의(decision review)용 주간 요약
 - [ ] `pending` 결정 자동 알림 (검토일 기준)
 - [ ] 보정 곡선에 신뢰구간(표본 수 기반) 표시
-- [ ] CSV/Notion 내보내기·가져오기
+- [ ] CSV 가져오기·Notion 내보내기 (CSV 내보내기는 v0.4에 추가)
 - [ ] 다국어 UI(영어 라벨 병기)
+
+---
+
+## 관련 오픈소스 데모 (Related Open-Source Demos)
+
+같은 시리즈의 무의존(zero-dependency) 공개 데모 6종입니다 — 모두 GitHub Pages에서 바로 열립니다.
+
+| 데모 | 한 줄 소개 |
+|---|---|
+| [G2B·B2B KPI Dashboard](https://leeyoungjin-git.github.io/g2b-b2b-kpi-template/) | 주간 KPI·실적 대시보드 템플릿 |
+| [ICFR Control Tester](https://leeyoungjin-git.github.io/icfr-control-tester/) | 전표 이상치·SoD 내부통제 테스트 |
+| **Cognitive Ledger** (이 저장소) | 의사결정 감사로그·인지편향 분석 |
+| [Personal Stress Engine](https://leeyoungjin-git.github.io/personal-stress-engine/) | 금리·환율·물가 → 현금흐름 스트레스 테스트 |
+| [Sākṣin Motion Diff](https://leeyoungjin-git.github.io/saksin-motion-diff/) | 프라이버시 우선 모션 델타 라이브러리 |
+| [Yoga Pose Check PoC](https://leeyoungjin-git.github.io/yoga-pose-check-poc/) | 온디바이스 요가 자세 각도 PoC |
 
 ---
 
