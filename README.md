@@ -10,6 +10,15 @@
 **라이브 데모** → <https://leeyoungjin-git.github.io/cognitive-ledger/>
 *(GitHub Pages — `main` 브랜치 `/docs` 폴더에서 자동 배포. `python3 scripts/audit_decisions.py` 로 `docs/index.html` 을 다시 만들고 커밋하면 사이트에 반영됩니다.)*
 
+### v0.3 — 브라우저에서 직접 기록하는 감사로그
+
+| 기능 | 설명 |
+|---|---|
+| **새 결정 기록 폼** | 날짜·분야·가설·확신도·기회비용·결과·검토일을 입력하면 **localStorage**에 저장되고 Brier score · 과신 갭 · 보정 곡선 · 분야별 표 · 감사로그가 즉시 다시 계산 |
+| **JSONL 내보내기 / 가져오기** | 내 기록을 `.jsonl`로 내려받아 `data/` 에 그대로 추가해 커밋하거나, 기존 JSONL을 가져와 합치기 (중복 ID 건너뜀·필드 검증) |
+| **내 기록 관리** | 감사로그에서 행 단위 삭제 / 전체 삭제, 필터·검색과 연동 |
+| **테스트** | `python3 -m unittest discover -s tests` — 18개 테스트 (기존 15 + v0.3 인터랙티브 3) |
+
 ---
 
 ## 아이디어 — 내부통제의 "감사 추적(Audit Trail)"을 개인 의사결정에

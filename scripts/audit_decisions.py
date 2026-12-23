@@ -347,42 +347,488 @@ tbody tr:hover{background:#f8faff}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
 footer{color:#667085;font-size:12px}
 code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
+
+.entry-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 12px;align-items:end}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#667085;font-weight:600}
+.fld.wide{grid-column:span 2}
+@media (max-width:640px){.fld.wide{grid-column:span 1}}
+.fld input,.fld select{font-size:13px;padding:8px 10px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;font-family:inherit}
+.fld input:focus,.fld select:focus{outline:2px solid #99f6e4;border-color:#0d9488}
+.form-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.btn{border:1px solid #d0d5dd;background:#fff;color:#344054;border-radius:8px;padding:8px 13px;font-size:12.5px;font-weight:600;cursor:pointer}
+.btn.primary{background:#0d9488;border-color:#0d9488;color:#fff}
+.btn:hover{filter:brightness(1.04)}
+.user-count{margin-left:auto;font-size:12px;color:#667085}
+.form-msg{margin:10px 0 0;font-size:12.5px;color:#475467}
+.form-msg.ok{color:#067647;font-weight:600}
+.form-msg.err{color:#b42318;font-weight:600}
+.row-del{border:1px solid #fecdca;background:#fff;color:#b42318;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer}
+.pill.user{background:#ccfbf1;color:#0f766e;margin-left:4px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 """
 
-REPORT_JS = r"""
-(function () {
-  var cat = "all", status = "all";
-  var rows = Array.prototype.slice.call(document.querySelectorAll("#logTable tbody tr"));
-  var countEl = document.getElementById("logCount");
-  var searchEl = document.getElementById("logSearch");
-  function apply() {
-    var q = searchEl.value.trim().toLowerCase();
-    var shown = 0;
-    rows.forEach(function (tr) {
-      var okCat = cat === "all" || tr.getAttribute("data-cat") === cat;
-      var okSt = status === "all" || tr.getAttribute("data-status") === status;
-      var okQ = !q || tr.textContent.toLowerCase().indexOf(q) !== -1;
-      var show = okCat && okSt && okQ;
-      tr.style.display = show ? "" : "none";
-      if (show) shown++;
+REPORT_JS = r"""(function () {
+  "use strict";
+  var CATEGORY_LABEL = __CATEGORY_LABEL__;
+  var OUTCOME_LABEL = __OUTCOME_LABEL__;
+  var OUTCOME_SCORE = {hit: 1.0, partial: 0.5, miss: 0.0};
+  var BUCKETS_DEF = [[0, 50, "0\u201350%"], [50, 70, "50\u201370%"], [70, 85, "70\u201385%"], [85, 101, "85\u2013100%"]];
+  var CAT_ORDER = ["investment", "business", "career", "learning"];
+  var AS_OF = __AS_OF__;
+  var STORAGE_KEY = "cognitive-ledger:user-decisions:v1";
+  var baseDecisions = JSON.parse(document.getElementById("initialDecisions").textContent);
+
+  var state = { user: [], cat: "all", status: "all", q: "" };
+  var storageOk = true;
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(v) {
+    return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, function (c) {
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
     });
-    countEl.textContent = shown + " / " + rows.length + "건 표시";
   }
-  document.querySelectorAll(".filter-btn").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var group = btn.getAttribute("data-group");
-      var all = document.querySelectorAll('.filter-btn[data-group="' + group + '"]');
-      Array.prototype.forEach.call(all, function (b) { b.classList.remove("active"); });
-      btn.classList.add("active");
-      if (group === "cat") { cat = btn.getAttribute("data-value"); }
-      else { status = btn.getAttribute("data-value"); }
-      apply();
+  function wonKrw(n) {
+    if (n >= 100000000) return (n / 100000000).toFixed(1) + "억 원";
+    if (n >= 10000) return Math.round(n / 10000).toLocaleString("ko-KR") + "만 원";
+    return Math.round(n).toLocaleString("ko-KR") + "원";
+  }
+  function brierGrade(b) {
+    if (b < 0.10) return "우수 (<0.10)";
+    if (b < 0.20) return "양호 (<0.20)";
+    if (b < 0.25) return "보통 (<0.25)";
+    return "개선 필요 (≥0.25)";
+  }
+  function isScored(d) { return Object.prototype.hasOwnProperty.call(OUTCOME_SCORE, d.outcome_status); }
+  function gapCls(g) { return (g !== null && g > 5) ? "gap-bad" : "gap-ok"; }
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+  function isValidDate(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return false;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  }
+
+  // ---------- localStorage ----------
+  function loadUser() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(function (d) { return d && typeof d === "object" && d.id && d.outcome_status; });
+    } catch (err) { storageOk = false; return []; }
+  }
+  function saveUser() {
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state.user)); }
+    catch (err) { storageOk = false; }
+  }
+
+  // ---------- 분석 (Python compute_analytics 와 동일 로직) ----------
+  function bucketLabel(conf) {
+    for (var i = 0; i < BUCKETS_DEF.length; i++) {
+      if (conf >= BUCKETS_DEF[i][0] && conf < BUCKETS_DEF[i][1]) return BUCKETS_DEF[i][2];
+    }
+    return BUCKETS_DEF[BUCKETS_DEF.length - 1][2];
+  }
+
+  function computeAnalytics(decisions, asOf) {
+    var scored = decisions.filter(isScored);
+    var pending = decisions.filter(function (d) { return d.outcome_status === "pending"; });
+    var nTotal = decisions.length, nScored = scored.length;
+    var avgConf = 0, accuracy = 0, brier = 0;
+    if (nScored) {
+      avgConf = scored.reduce(function (s, d) { return s + d.confidence_pct; }, 0) / nScored;
+      accuracy = scored.reduce(function (s, d) { return s + OUTCOME_SCORE[d.outcome_status]; }, 0) / nScored * 100.0;
+      brier = scored.reduce(function (s, d) {
+        var e = d.confidence_pct / 100.0 - OUTCOME_SCORE[d.outcome_status];
+        return s + e * e;
+      }, 0) / nScored;
+    }
+    var overconfidenceGap = avgConf - accuracy;
+
+    var buckets = BUCKETS_DEF.map(function (b) {
+      var members = scored.filter(function (d) { return d.confidence_pct >= b[0] && d.confidence_pct < b[1]; });
+      var n = members.length;
+      var bc = null, bh = null, bg = null;
+      if (n) {
+        bc = members.reduce(function (s, d) { return s + d.confidence_pct; }, 0) / n;
+        bh = members.reduce(function (s, d) { return s + OUTCOME_SCORE[d.outcome_status]; }, 0) / n * 100.0;
+        bg = bc - bh;
+      }
+      return {label: b[2], lo: b[0], hi: Math.min(b[1], 100), n: n, avg_conf: bc, hit_rate: bh, gap: bg};
     });
+
+    var cats = [];
+    decisions.forEach(function (d) { if (cats.indexOf(d.category) === -1) cats.push(d.category); });
+    cats.sort(function (a, b) {
+      var ia = CAT_ORDER.indexOf(a), ib = CAT_ORDER.indexOf(b);
+      if (ia === -1) ia = CAT_ORDER.length;
+      if (ib === -1) ib = CAT_ORDER.length;
+      return ia - ib;
+    });
+    var categories = cats.map(function (cat) {
+      var allc = decisions.filter(function (d) { return d.category === cat; });
+      var sc = allc.filter(isScored);
+      var n = sc.length;
+      var cConf = null, cAcc = null, cBrier = null;
+      if (n) {
+        cConf = sc.reduce(function (s, d) { return s + d.confidence_pct; }, 0) / n;
+        cAcc = sc.reduce(function (s, d) { return s + OUTCOME_SCORE[d.outcome_status]; }, 0) / n * 100.0;
+        cBrier = sc.reduce(function (s, d) {
+          var e = d.confidence_pct / 100.0 - OUTCOME_SCORE[d.outcome_status];
+          return s + e * e;
+        }, 0) / n;
+      }
+      return {
+        key: cat, label: CATEGORY_LABEL[cat] || cat,
+        n_total: allc.length, n_scored: n, avg_conf: cConf, accuracy: cAcc, brier: cBrier,
+        gap: n ? (cConf - cAcc) : null,
+        opp_cost: allc.reduce(function (s, d) { return s + d.opportunity_cost; }, 0),
+        missed_cost: sc.filter(function (d) { return OUTCOME_SCORE[d.outcome_status] < 1.0; })
+          .reduce(function (s, d) { return s + d.opportunity_cost; }, 0),
+        hits: allc.filter(function (d) { return d.outcome_status === "hit"; }).length,
+        partials: allc.filter(function (d) { return d.outcome_status === "partial"; }).length,
+        misses: allc.filter(function (d) { return d.outcome_status === "miss"; }).length,
+        pending: allc.filter(function (d) { return d.outcome_status === "pending"; }).length
+      };
+    });
+
+    var missedReviews = scored.filter(function (d) { return OUTCOME_SCORE[d.outcome_status] < 1.0; })
+      .slice().sort(function (a, b) {
+        if (b.opportunity_cost !== a.opportunity_cost) return b.opportunity_cost - a.opportunity_cost;
+        return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0);
+      });
+    var overduePending = pending.filter(function (d) { return d.review_date < asOf; })
+      .slice().sort(function (a, b) { return a.review_date < b.review_date ? -1 : (a.review_date > b.review_date ? 1 : 0); });
+    var upcomingPending = pending.filter(function (d) { return d.review_date >= asOf; });
+
+    return {
+      n_total: nTotal, n_scored: nScored, n_pending: pending.length,
+      avg_conf: avgConf, accuracy: accuracy, overconfidence_gap: overconfidenceGap, brier: brier,
+      total_opportunity_cost: decisions.reduce(function (s, d) { return s + d.opportunity_cost; }, 0),
+      missed_opportunity_cost: missedReviews.reduce(function (s, d) { return s + d.opportunity_cost; }, 0),
+      hits: decisions.filter(function (d) { return d.outcome_status === "hit"; }).length,
+      partials: decisions.filter(function (d) { return d.outcome_status === "partial"; }).length,
+      misses: decisions.filter(function (d) { return d.outcome_status === "miss"; }).length,
+      buckets: buckets, categories: categories, missed_reviews: missedReviews,
+      overdue_pending: overduePending, upcoming_pending: upcomingPending
+    };
+  }
+
+  // ---------- 보정 곡선 SVG ----------
+  function svgCalibration(buckets) {
+    var width = 620, height = 400, ml = 58, mr = 26, mt = 22, mb = 54;
+    var pw = width - ml - mr, ph = height - mt - mb;
+    function X(v) { return ml + pw * v / 100.0; }
+    function Y(v) { return mt + ph - ph * v / 100.0; }
+    var out = ['<svg viewBox="0 0 ' + width + " " + height + '" width="100%" role="img" ' +
+      'aria-label="확신도 대비 실제 적중률 보정 곡선" xmlns="http://www.w3.org/2000/svg">'];
+    [0, 25, 50, 75, 100].forEach(function (g) {
+      out.push('<line x1="' + X(g).toFixed(1) + '" y1="' + Y(0).toFixed(1) + '" x2="' + X(g).toFixed(1) + '" y2="' + Y(100).toFixed(1) + '" stroke="#eef0f3" stroke-width="1"/>');
+      out.push('<line x1="' + X(0).toFixed(1) + '" y1="' + Y(g).toFixed(1) + '" x2="' + X(100).toFixed(1) + '" y2="' + Y(g).toFixed(1) + '" stroke="#eef0f3" stroke-width="1"/>');
+      out.push('<text x="' + X(g).toFixed(1) + '" y="' + (Y(0) + 18).toFixed(1) + '" text-anchor="middle" font-size="11" fill="#667085">' + g + "%</text>");
+      out.push('<text x="' + (X(0) - 8).toFixed(1) + '" y="' + (Y(g) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#667085">' + g + "%</text>");
+    });
+    out.push('<line x1="' + X(0).toFixed(1) + '" y1="' + Y(0).toFixed(1) + '" x2="' + X(100).toFixed(1) + '" y2="' + Y(100).toFixed(1) + '" stroke="#98a2b3" stroke-width="1.5" stroke-dasharray="6 5"/>');
+    out.push('<text x="' + X(72).toFixed(1) + '" y="' + Y(80).toFixed(1) + '" font-size="11" fill="#98a2b3">완벽한 보정선</text>');
+    var pts = [];
+    buckets.forEach(function (b) { if (b.n) pts.push([b.avg_conf, b.hit_rate]); });
+    if (pts.length >= 2) {
+      out.push('<polyline points="' + pts.map(function (p) { return X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1); }).join(" ") +
+        '" fill="none" stroke="#0d9488" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>');
+    }
+    buckets.forEach(function (b) {
+      if (!b.n) return;
+      var x = b.avg_conf, y = b.hit_rate;
+      var over = y < x - 1.0;
+      var color = over ? "#b42318" : "#067647";
+      var r = 7 + Math.min(10, b.n * 1.8);
+      out.push('<circle cx="' + X(x).toFixed(1) + '" cy="' + Y(y).toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + color + '" fill-opacity="0.2" stroke="' + color + '" stroke-width="2"/>');
+      out.push('<text x="' + X(x).toFixed(1) + '" y="' + (Y(y) + 4).toFixed(1) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="' + color + '">' + b.n + "</text>");
+      var labelX = X(x), anchor = "middle";
+      if (labelX > width - mr - 70) { anchor = "end"; labelX = X(x) - 12; }
+      else if (labelX < ml + 50) { anchor = "start"; labelX = X(x) + 12; }
+      out.push('<text x="' + labelX.toFixed(1) + '" y="' + (Y(y) - r - 6).toFixed(1) + '" text-anchor="' + anchor + '" font-size="11" fill="#344054">' +
+        esc(b.label) + " · 적중 " + Math.round(y) + "%</text>");
+    });
+    out.push('<text x="' + (ml + pw / 2).toFixed(1) + '" y="' + (height - 12) + '" text-anchor="middle" font-size="12" fill="#475467">예측 확신도 (평균, %)</text>');
+    out.push('<text x="16" y="' + (mt + ph / 2).toFixed(1) + '" text-anchor="middle" font-size="12" fill="#475467" transform="rotate(-90 16 ' + (mt + ph / 2).toFixed(1) + ')">실제 적중률 (%)</text>');
+    out.push("</svg>");
+    return out.join("");
+  }
+
+  // ---------- 렌더 ----------
+  function render() {
+    var decisions = baseDecisions.concat(state.user);
+    var a = computeAnalytics(decisions, AS_OF);
+
+    $("cards").innerHTML =
+      '<div class="card"><p class="label">총 의사결정</p><p class="value">' + a.n_total + '건</p><p class="sub">평가 완료 ' + a.n_scored + " · 대기 " + a.n_pending + "</p></div>" +
+      '<div class="card"><p class="label">실제 적중률</p><p class="value">' + a.accuracy.toFixed(1) + '%</p><p class="sub">적중 ' + a.hits + " · 부분 " + a.partials + " · 빗나감 " + a.misses + "</p></div>" +
+      '<div class="card"><p class="label">평균 확신도</p><p class="value">' + a.avg_conf.toFixed(1) + '%</p><p class="sub">평가 완료 결정 기준</p></div>' +
+      '<div class="card"><p class="label">과신 갭</p><p class="value ' + gapCls(a.overconfidence_gap) + '">' + (a.overconfidence_gap >= 0 ? "+" : "") + a.overconfidence_gap.toFixed(1) + '%p</p><p class="sub">평균 확신도 − 실제 적중률</p></div>' +
+      '<div class="card"><p class="label">Brier Score</p><p class="value">' + a.brier.toFixed(3) + '</p><p class="sub">' + esc(brierGrade(a.brier)) + "</p></div>" +
+      '<div class="card"><p class="label">기회비용 합계</p><p class="value">' + esc(wonKrw(a.total_opportunity_cost)) + '</p><p class="sub">놓친 기회비용 ' + esc(wonKrw(a.missed_opportunity_cost)) + "</p></div>";
+
+    $("calSvg").innerHTML = svgCalibration(a.buckets);
+
+    $("calTable").innerHTML = "<div class='table-wrap'><table><thead><tr><th>확신도 구간</th><th class='amount'>결정 수</th><th class='amount'>평균 확신도</th><th class='amount'>실제 적중률</th><th class='amount'>갭 (확신−적중)</th><th>해석</th></tr></thead><tbody>" +
+      a.buckets.map(function (b) {
+        if (b.n) {
+          return "<tr><td><strong>" + esc(b.label) + "</strong></td><td class='amount'>" + b.n + "</td>" +
+            "<td class='amount'>" + b.avg_conf.toFixed(1) + "%</td><td class='amount'>" + b.hit_rate.toFixed(1) + "%</td>" +
+            "<td class='amount " + gapCls(b.gap) + "'>" + (b.gap >= 0 ? "+" : "") + b.gap.toFixed(1) + "%p</td>" +
+            "<td>" + (b.gap > 5 ? "과신 구간" : (b.gap < -5 ? "과소 구간" : "양호")) + "</td></tr>";
+        }
+        return "<tr><td><strong>" + esc(b.label) + "</strong></td><td class='amount'>0</td><td class='amount'>—</td><td class='amount'>—</td><td class='amount'>—</td><td>데이터 없음</td></tr>";
+      }).join("") + "</tbody></table></div>";
+
+    $("catTable").innerHTML = "<div class='table-wrap'><table><thead><tr><th>분야</th><th class='amount'>전체</th><th class='amount'>평균 확신도</th><th class='amount'>적중률</th><th class='amount'>과신 갭</th><th class='amount'>Brier</th><th class='amount'>기회비용 합</th><th class='amount'>놓친 기회비용</th><th>적중/부분/빗/대기</th></tr></thead><tbody>" +
+      a.categories.map(function (c) {
+        var mix = c.hits + "/" + c.partials + "/" + c.misses + "/" + c.pending;
+        if (c.n_scored) {
+          return "<tr><td><strong>" + esc(c.label) + "</strong></td><td class='amount'>" + c.n_total + "</td>" +
+            "<td class='amount'>" + c.avg_conf.toFixed(1) + "%</td><td class='amount'>" + c.accuracy.toFixed(1) + "%</td>" +
+            "<td class='amount " + gapCls(c.gap) + "'>" + (c.gap >= 0 ? "+" : "") + c.gap.toFixed(1) + "%p</td>" +
+            "<td class='amount'>" + c.brier.toFixed(3) + "</td>" +
+            "<td class='amount'>" + c.opp_cost.toLocaleString("ko-KR") + "원</td>" +
+            "<td class='amount'>" + c.missed_cost.toLocaleString("ko-KR") + "원</td>" +
+            "<td class='nowrap'>" + mix + "</td></tr>";
+        }
+        return "<tr><td><strong>" + esc(c.label) + "</strong></td><td class='amount'>" + c.n_total + "</td>" +
+          "<td class='amount'>—</td><td class='amount'>—</td><td class='amount'>—</td><td class='amount'>—</td>" +
+          "<td class='amount'>" + c.opp_cost.toLocaleString("ko-KR") + "원</td><td class='amount'>—</td>" +
+          "<td class='nowrap'>" + mix + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+
+    $("overdueBox").innerHTML = a.overdue_pending.length
+      ? "<div class='alert-box'><strong>⚠ 검토 기한이 지난 미평가 결정</strong><ul style='margin:6px 0 0;padding-left:18px'>" +
+        a.overdue_pending.map(function (d) {
+          return "<li><strong>" + esc(d.id) + "</strong> — 검토일 " + esc(d.review_date) + " (기준일 " + esc(AS_OF) + ") · " + esc(d.hypothesis) + "</li>";
+        }).join("") + "</ul></div>"
+      : "";
+
+    $("missedList").innerHTML = a.missed_reviews.length
+      ? a.missed_reviews.map(function (d) {
+          return "<div class='miss-card'><div class='head'><span><strong>" + esc(d.id) + "</strong> · " + esc(d.date) + " · " +
+            esc(CATEGORY_LABEL[d.category] || d.category) + " · 확신 " + d.confidence_pct + "%</span>" +
+            "<span class='pill " + esc(d.outcome_status) + "'>" + esc(OUTCOME_LABEL[d.outcome_status]) + "</span></div>" +
+            "<div class='hyp'>" + esc(d.hypothesis) + "</div>" +
+            "<div class='res'>실제 결과: " + esc(d.actual_result || "(미기재)") + "</div>" +
+            "<div class='head' style='margin-top:6px'><span>검토일 " + esc(d.review_date) + "</span>" +
+            "<span>기회비용 <span class='cost'>" + d.opportunity_cost.toLocaleString("ko-KR") + "원</span></span></div></div>";
+        }).join("")
+      : "<p class='note'>적중하지 못한 결정이 없습니다.</p>";
+
+    // audit log rows (필터 + 사용자 기록 표시 + 삭제 버튼)
+    var q = state.q.trim().toLowerCase();
+    var shown = 0;
+    var rowsHtml = decisions.map(function (d) {
+      var okCat = state.cat === "all" || d.category === state.cat;
+      var okSt = state.status === "all" || d.outcome_status === state.status;
+      var text = (d.id + " " + d.hypothesis + " " + (d.actual_result || "")).toLowerCase();
+      var okQ = !q || text.indexOf(q) !== -1;
+      var show = okCat && okSt && okQ;
+      if (show) shown++;
+      var isUser = !!d._user;
+      var del = isUser ? "<button type='button' class='row-del' data-id='" + esc(d.id) + "' title='내 기록 삭제'>삭제</button>" : "—";
+      return "<tr data-cat='" + esc(d.category) + "' data-status='" + esc(d.outcome_status) + "'" + (show ? "" : " style='display:none'") + ">" +
+        "<td class='nowrap'><strong>" + esc(d.id) + "</strong>" + (isUser ? " <span class='pill user'>내 기록</span>" : "") + "</td>" +
+        "<td class='nowrap'>" + esc(d.date) + "</td>" +
+        "<td class='nowrap'>" + esc(CATEGORY_LABEL[d.category] || d.category) + "</td>" +
+        "<td>" + esc(d.hypothesis) + "</td>" +
+        "<td class='amount'>" + d.confidence_pct + "%</td>" +
+        "<td class='nowrap'><span class='pill " + esc(d.outcome_status) + "'>" + esc(OUTCOME_LABEL[d.outcome_status]) + "</span></td>" +
+        "<td>" + esc(d.actual_result || "—") + "</td>" +
+        "<td class='amount'>" + d.opportunity_cost.toLocaleString("ko-KR") + "원</td>" +
+        "<td class='nowrap'>" + esc(d.review_date) + "</td>" +
+        "<td class='nowrap'>" + del + "</td></tr>";
+    }).join("");
+    $("logBody").innerHTML = rowsHtml;
+    $("logCount").textContent = shown + " / " + decisions.length + "건 표시";
+    $("userCount").textContent = state.user.length + "건";
+
+    // 필터 버튼 active 상태
+    document.querySelectorAll(".filter-btn").forEach(function (b) {
+      var g = b.getAttribute("data-group"), v = b.getAttribute("data-value");
+      b.classList.toggle("active", (g === "cat" && v === state.cat) || (g === "status" && v === state.status));
+    });
+  }
+
+  // ---------- 기록 추가 / 삭제 / 내보내기 / 가져오기 ----------
+  function setMsg(text, cls) {
+    var el = $("formMsg");
+    el.textContent = text;
+    el.className = "form-msg" + (cls ? " " + cls : "");
+  }
+
+  function nextUserId() {
+    var n = state.user.length + 1;
+    var id = "USER-" + pad2(n);
+    var used = {};
+    baseDecisions.concat(state.user).forEach(function (d) { used[d.id] = true; });
+    while (used[id]) { n++; id = "USER-" + pad2(n); }
+    return id;
+  }
+
+  function addEntry(ev) {
+    if (ev) ev.preventDefault();
+    try {
+      var id = $("fId").value.trim() || nextUserId();
+      var date = $("fDate").value.trim();
+      var category = $("fCategory").value;
+      var hypothesis = $("fHypothesis").value.trim();
+      var confRaw = $("fConfidence").value.trim();
+      var oppRaw = $("fOppCost").value.trim();
+      var outcome = $("fOutcome").value;
+      var actual = $("fActual").value.trim();
+      var review = $("fReview").value.trim() || date;
+
+      if (!isValidDate(date)) throw new Error("결정 날짜가 올바르지 않습니다 (YYYY-MM-DD).");
+      if (!isValidDate(review)) throw new Error("검토일이 올바르지 않습니다 (YYYY-MM-DD).");
+      if (!hypothesis) throw new Error("가설(Hypothesis)을 입력해 주세요.");
+      if (!/^\d+$/.test(confRaw) || +confRaw < 0 || +confRaw > 100) throw new Error("확신도는 0~100 사이 정수여야 합니다.");
+      if (!/^\d+$/.test(oppRaw)) throw new Error("기회비용은 0 이상의 정수(원)여야 합니다.");
+      if (OUTCOME_LABEL[outcome] === undefined) throw new Error("결과 상태를 선택해 주세요.");
+      if (outcome !== "pending" && !actual) throw new Error("평가 완료 상태에는 실제 결과(actual_result)를 적어 주세요.");
+
+      var exists = baseDecisions.concat(state.user).some(function (d) { return d.id === id; });
+      if (exists) throw new Error("이미 같은 ID가 있습니다: " + id);
+
+      var entry = {
+        id: id, date: date, category: category, hypothesis: hypothesis,
+        confidence_pct: +confRaw, opportunity_cost: +oppRaw, outcome_status: outcome,
+        actual_result: actual, review_date: review, _user: true
+      };
+      state.user.push(entry);
+      saveUser();
+      render();
+      $("fHypothesis").value = "";
+      $("fActual").value = "";
+      $("fId").value = "";
+      setMsg("저장됨: " + id + " — localStorage에 보관하고 Brier·보정곡선·감사로그를 즉시 갱신했습니다." + (storageOk ? "" : " (이 브라우저에서는 localStorage를 쓸 수 없어 이번 세션에만 유지됩니다.)"), "ok");
+    } catch (err) {
+      setMsg("오류: " + (err && err.message ? err.message : err), "err");
+    }
+  }
+
+  function exportJsonl() {
+    var rows = state.user.length ? state.user : baseDecisions;
+    var lines = rows.map(function (d) {
+      return JSON.stringify({
+        id: d.id, date: d.date, category: d.category, hypothesis: d.hypothesis,
+        confidence_pct: d.confidence_pct, opportunity_cost: d.opportunity_cost,
+        outcome_status: d.outcome_status, actual_result: d.actual_result || "",
+        review_date: d.review_date
+      });
+    });
+    var blob = new Blob([lines.join("\n") + "\n"], {type: "application/x-ndjson;charset=utf-8"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = (state.user.length ? "decisions_user_" : "decisions_all_") + AS_OF + ".jsonl";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setMsg("JSONL 내보내기: " + rows.length + "건 — 내려받은 파일을 data/ 에 추가해 커밋할 수 있습니다.", "ok");
+  }
+
+  function importJsonl(text, fileName) {
+    try {
+      var lines = text.split(/\r?\n/);
+      var added = 0, skipped = 0, errors = [];
+      var used = {};
+      baseDecisions.concat(state.user).forEach(function (d) { used[d.id] = true; });
+      lines.forEach(function (raw, idx) {
+        var line = raw.trim();
+        if (!line) return;
+        var obj;
+        try { obj = JSON.parse(line); }
+        catch (e) { errors.push((idx + 1) + "행 JSON 오류"); return; }
+        var need = ["id", "date", "category", "hypothesis", "confidence_pct", "opportunity_cost", "outcome_status", "review_date"];
+        var missing = need.filter(function (k) { return !(k in obj); });
+        if (missing.length) { errors.push((idx + 1) + "행 필드 누락: " + missing.join(", ")); return; }
+        var conf = parseInt(obj.confidence_pct, 10);
+        if (isNaN(conf) || conf < 0 || conf > 100) { errors.push((idx + 1) + "행 confidence_pct 오류"); return; }
+        var opp = parseInt(obj.opportunity_cost, 10);
+        if (isNaN(opp) || opp < 0) { errors.push((idx + 1) + "행 opportunity_cost 오류"); return; }
+        if (OUTCOME_LABEL[String(obj.outcome_status).toLowerCase()] === undefined) { errors.push((idx + 1) + "행 outcome_status 오류"); return; }
+        if (!isValidDate(obj.date) || !isValidDate(obj.review_date)) { errors.push((idx + 1) + "행 날짜 오류"); return; }
+        var id = String(obj.id);
+        if (used[id]) { skipped++; return; }
+        used[id] = true;
+        state.user.push({
+          id: id, date: obj.date, category: String(obj.category), hypothesis: String(obj.hypothesis),
+          confidence_pct: conf, opportunity_cost: opp,
+          outcome_status: String(obj.outcome_status).toLowerCase(),
+          actual_result: String(obj.actual_result || ""), review_date: obj.review_date, _user: true
+        });
+        added++;
+      });
+      saveUser();
+      render();
+      var msg = "가져오기 완료: " + added + "건 추가" + (skipped ? ", " + skipped + "건 중복 건너뜀" : "") +
+        (errors.length ? ", " + errors.length + "건 오류(" + errors.slice(0, 3).join(" / ") + ")" : "") + " — " + fileName;
+      setMsg(msg, added ? "ok" : "err");
+    } catch (err) {
+      setMsg("가져오기 오류: " + (err && err.message ? err.message : err), "err");
+    }
+  }
+
+  // ---------- 이벤트 ----------
+  $("entryForm").addEventListener("submit", addEntry);
+  $("clearBtn").addEventListener("click", function () {
+    if (!state.user.length) { setMsg("삭제할 내 기록이 없습니다.", ""); return; }
+    state.user = [];
+    saveUser();
+    render();
+    setMsg("내 기록을 모두 지웠습니다 (샘플 데이터는 그대로입니다).", "");
   });
-  searchEl.addEventListener("input", apply);
-  apply();
+  $("exportBtn").addEventListener("click", exportJsonl);
+  var importInput = $("importInput");
+  $("importBtn").addEventListener("click", function () { importInput.click(); });
+  importInput.addEventListener("change", function () {
+    var f = importInput.files && importInput.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { importJsonl(String(reader.result), f.name); };
+    reader.readAsText(f, "utf-8");
+    importInput.value = "";
+  });
+
+  $("filterButtons").addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest(".filter-btn") : null;
+    if (!btn) return;
+    var group = btn.getAttribute("data-group"), val = btn.getAttribute("data-value");
+    if (group === "cat") state.cat = val; else state.status = val;
+    render();
+  });
+  $("logSearch").addEventListener("input", function () {
+    state.q = $("logSearch").value;
+    render();
+  });
+  $("logBody").addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest("button.row-del") : null;
+    if (!btn) return;
+    var id = btn.getAttribute("data-id");
+    state.user = state.user.filter(function (d) { return d.id !== id; });
+    saveUser();
+    render();
+    setMsg("삭제됨: " + id, "");
+  });
+
+  // ---------- 초기화 ----------
+  state.user = loadUser();
+  if (!storageOk) setMsg("이 브라우저에서는 localStorage를 사용할 수 없어, 새 결정은 이번 세션 동안만 유지됩니다.", "err");
+  else if (state.user.length) setMsg("localStorage에서 내 기록 " + state.user.length + "건을 불러왔습니다.", "ok");
+  $("fDate").value = AS_OF;
+  $("fReview").value = AS_OF;
+  render();
 })();
 """
+
 
 
 def esc(v) -> str:
@@ -458,7 +904,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
         return "gap-bad" if (g is not None and g > 5) else "gap-ok"
 
     cards = f"""
-    <section class="cards">
+    <section class="cards" id="cards">
       <div class="card"><p class="label">총 의사결정</p><p class="value">{a['n_total']}건</p><p class="sub">평가 완료 {a['n_scored']} · 대기 {a['n_pending']}</p></div>
       <div class="card"><p class="label">실제 적중률</p><p class="value">{a['accuracy']:.1f}%</p><p class="sub">적중 {a['hits']} · 부분 {a['partials']} · 빗나감 {a['misses']}</p></div>
       <div class="card"><p class="label">평균 확신도</p><p class="value">{a['avg_conf']:.1f}%</p><p class="sub">평가 완료 결정 기준</p></div>
@@ -550,6 +996,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
             f"<td>{esc(d['actual_result'] or '—')}</td>"
             f"<td class='amount'>{d['opportunity_cost']:,}원</td>"
             f"<td class='nowrap'>{esc(d['review_date'])}</td>"
+            "<td class='nowrap'>—</td>"
             "</tr>"
         )
 
@@ -567,6 +1014,27 @@ def render_html(decisions: list[dict], a: dict) -> str:
 
     cal_svg = svg_calibration(a["buckets"])
 
+    public_rows = [{
+        "id": d["id"], "date": d["date"], "category": d["category"], "hypothesis": d["hypothesis"],
+        "confidence_pct": d["confidence_pct"], "opportunity_cost": d["opportunity_cost"],
+        "outcome_status": d["outcome_status"], "actual_result": d["actual_result"],
+        "review_date": d["review_date"],
+    } for d in decisions]
+    payload = json.dumps(public_rows, ensure_ascii=False).replace("</", "<\\/")
+    js = (REPORT_JS
+          .replace("__CATEGORY_LABEL__", json.dumps(CATEGORY_LABEL, ensure_ascii=False))
+          .replace("__OUTCOME_LABEL__", json.dumps(OUTCOME_LABEL, ensure_ascii=False))
+          .replace("__AS_OF__", json.dumps(a["as_of"].isoformat())))
+
+    cat_options = "".join(
+        f'<option value="{esc(k)}">{esc(v)}</option>' for k, v in CATEGORY_LABEL.items()
+    )
+    outcome_options = "".join(
+        f'<option value="{esc(k)}"{"" if k != "pending" else " selected"}>{esc(v)}</option>'
+        for k, v in [("hit", OUTCOME_LABEL["hit"]), ("partial", OUTCOME_LABEL["partial"]),
+                     ("miss", OUTCOME_LABEL["miss"]), ("pending", OUTCOME_LABEL["pending"])]
+    )
+
     return f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -578,17 +1046,41 @@ def render_html(decisions: list[dict], a: dict) -> str:
 <body>
 <header class="top">
   <div class="wrap">
-    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail</p>
+    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.3</p>
     <h1>의사결정 감사로그 · 인지편향 리포트 <span class="tag">샘플 데이터</span></h1>
     <p class="sub">기준일 {esc(a['as_of'].isoformat())} · 결정 {a['n_total']}건 (평가 완료 {a['n_scored']} · 대기 {a['n_pending']}) · 합성(synthetic) 의사결정 기록</p>
   </div>
 </header>
 <main class="wrap">
 {cards}
+  <section class="panel" id="entryPanel">
+    <h2>새 결정 기록 <span class="tag" style="background:#e6fffa;color:#0f766e">localStorage · 브라우저에만 저장</span></h2>
+    <form id="entryForm" class="entry-form" autocomplete="off">
+      <label class="fld"><span>결정 날짜</span><input type="date" id="fDate" required></label>
+      <label class="fld"><span>분야</span><select id="fCategory">{cat_options}</select></label>
+      <label class="fld wide"><span>가설 (Hypothesis)</span><input type="text" id="fHypothesis" placeholder="예: 주 2회 글을 올리면 3개월 안에 문의가 5건 온다" required></label>
+      <label class="fld"><span>확신도 (%)</span><input type="number" id="fConfidence" min="0" max="100" step="1" value="70" required></label>
+      <label class="fld"><span>기회비용 (원)</span><input type="number" id="fOppCost" min="0" step="1000" value="0" required></label>
+      <label class="fld"><span>결과 상태</span><select id="fOutcome">{outcome_options}</select></label>
+      <label class="fld"><span>검토일</span><input type="date" id="fReview"></label>
+      <label class="fld wide"><span>실제 결과 (평가 완료 시)</span><input type="text" id="fActual" placeholder="예: 3개월 뒤 문의 6건 · 계약 1건"></label>
+      <label class="fld"><span>ID (선택 · 비우면 자동)</span><input type="text" id="fId" placeholder="USER-01"></label>
+      <div class="form-actions">
+        <button type="submit" class="btn primary">기록 추가 → 지표 즉시 갱신</button>
+        <button type="button" class="btn" id="exportBtn">JSONL 내보내기</button>
+        <button type="button" class="btn" id="importBtn">JSONL 가져오기</button>
+        <button type="button" class="btn ghost" id="clearBtn">내 기록 전체 삭제</button>
+        <input type="file" id="importInput" class="sr-only" accept=".jsonl,.json,.txt,.ndjson" aria-label="JSONL 파일 가져오기">
+        <span class="user-count">내 기록 <strong id="userCount">0</strong>건</span>
+      </div>
+    </form>
+    <p class="form-msg" id="formMsg">기록을 추가하면 Brier score · 과신 갭 · 보정 곡선 · 감사로그가 즉시 다시 계산됩니다. 데이터는 이 브라우저의 localStorage에만 남고 어디로도 전송되지 않습니다.</p>
+    <p class="note">내보낸 <code>.jsonl</code> 파일은 <code>data/sample_decisions.jsonl</code> 과 같은 형식이므로 그대로 <code>data/</code> 폴더에 추가해 커밋하면 다음 리포트 생성에 반영됩니다.</p>
+  </section>
   <div class="grid2">
     <section class="panel">
       <h2>보정 곡선 (Calibration) — 확신도 vs 실제 적중률</h2>
-      {cal_svg}
+      <div id="calSvg">{cal_svg}</div>
       <div class="legend">
         <span><i style="background:#b42318"></i>과신(적중률 &lt; 확신도)</span>
         <span><i style="background:#067647"></i>양호/과소</span>
@@ -597,25 +1089,24 @@ def render_html(decisions: list[dict], a: dict) -> str:
     </section>
     <section class="panel">
       <h2>확신도 구간별 보정 버킷</h2>
-      {cal_table}
+      <div id="calTable">{cal_table}</div>
       <p class="note">Brier score = 평균((확신도 − 실제 결과)²), 0에 가까울수록 예측이 정확합니다. 부분 적중은 0.5로 계산합니다.</p>
     </section>
   </div>
   <section class="panel">
     <h2>분야별 정확도 · 기회비용</h2>
-    {cat_table}
+    <div id="catTable">{cat_table}</div>
   </section>
   <section class="panel">
     <h2>놓친 기회비용 리뷰 (Missed Opportunity-Cost Review)</h2>
-    {overdue_html}
-    {miss_html}
+    <div id="overdueBox">{overdue_html}</div>
+    <div id="missedList">{miss_html}</div>
     <p class="note">적중하지 못한(빗나감·부분 적중) 결정을 기회비용 내림차순으로 정리했습니다. 다음 의사결정 전에 “무엇이 빗나갔는지”를 확인하는 용도입니다.</p>
   </section>
   <section class="panel">
     <h2>의사결정 감사로그 (Audit Log)</h2>
     <div class="controls">
-      <div class="filter-group">{cat_buttons}</div>
-      <div class="filter-group">{status_buttons}</div>
+      <div class="filter-group" id="filterButtons">{cat_buttons}<span style="width:8px"></span>{status_buttons}</div>
       <input id="logSearch" class="search" type="search" placeholder="가설·결과·ID 검색…" aria-label="의사결정 검색">
       <span id="logCount" class="count"></span>
     </div>
@@ -623,9 +1114,9 @@ def render_html(decisions: list[dict], a: dict) -> str:
       <table id="logTable">
         <thead><tr>
           <th>ID</th><th>날짜</th><th>분야</th><th>가설(Hypothesis)</th><th class="amount">확신도</th>
-          <th>결과</th><th>실제 결과</th><th class="amount">기회비용</th><th>검토일</th>
+          <th>결과</th><th>실제 결과</th><th class="amount">기회비용</th><th>검토일</th><th>관리</th>
         </tr></thead>
-        <tbody>{''.join(log_rows)}</tbody>
+        <tbody id="logBody">{''.join(log_rows)}</tbody>
       </table>
     </div>
   </section>
@@ -633,11 +1124,11 @@ def render_html(decisions: list[dict], a: dict) -> str:
     <p>이 리포트는 <code>scripts/audit_decisions.py</code> 가 <code>data/sample_decisions.jsonl</code> 로부터 자동 생성했습니다(표준 라이브러리만 사용, 외부 요청 없음). 데이터는 합성 샘플입니다. 투자·법률 조언이 아닙니다.</p>
   </footer>
 </main>
-<script>{REPORT_JS}</script>
+<script id="initialDecisions" type="application/json">{payload}</script>
+<script>{js}</script>
 </body>
 </html>
 """
-
 
 # ---------------------------------------------------------------------------
 # CLI

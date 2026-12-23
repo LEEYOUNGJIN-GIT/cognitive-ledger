@@ -157,6 +157,31 @@ class TestAnalytics(unittest.TestCase):
             self.assertIn(needle, doc)
         self.assertIn("data-cat='investment'", doc)
 
+    def test_html_v03_interactive_parts(self):
+        doc = audit.render_html(self.decisions, self.a)
+        for needle in ('id="entryForm"', 'id="fHypothesis"', 'id="fConfidence"',
+                       'id="fOutcome"', 'id="exportBtn"', 'id="importBtn"', 'id="clearBtn"',
+                       'id="importInput"', 'id="formMsg"', 'id="cards"', 'id="calSvg"',
+                       'id="calTable"', 'id="catTable"', 'id="logBody"', 'id="userCount"',
+                       'id="initialDecisions"', "localStorage", "computeAnalytics",
+                       "exportJsonl", "importJsonl", "JSONL", "row-del"):
+            self.assertIn(needle, doc)
+
+    def test_embedded_decisions_roundtrip(self):
+        import re
+        doc = audit.render_html(self.decisions, self.a)
+        m = re.search(r'<script id="initialDecisions" type="application/json">(.*?)</script>', doc, re.S)
+        self.assertIsNotNone(m)
+        payload = json.loads(m.group(1).replace("<\\/", "</"))
+        self.assertEqual(len(payload), 5)
+        self.assertEqual(payload[0]["id"], "D-1")
+        self.assertNotIn("_review", payload[0])
+        self.assertEqual(payload[1]["outcome_status"], "miss")
+
+    def test_as_of_embedded_for_js(self):
+        doc = audit.render_html(self.decisions, self.a)
+        self.assertIn('var AS_OF = "2026-12-23";', doc)
+
 
 class TestCLI(unittest.TestCase):
     def test_missing_input_returns_2(self):
