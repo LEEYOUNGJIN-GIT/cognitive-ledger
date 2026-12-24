@@ -5,7 +5,7 @@
 [![Demo](https://img.shields.io/badge/demo-GitHub%20Pages-0d9488)](https://leeyoungjin-git.github.io/cognitive-ledger/)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-12b76a)
-![Tests](https://img.shields.io/badge/tests-unittest%2019%20passing-12b76a)
+![Tests](https://img.shields.io/badge/tests-unittest%2029%20passing-12b76a)
 
 **라이브 데모** → <https://leeyoungjin-git.github.io/cognitive-ledger/>
 *(GitHub Pages — `main` 브랜치 `/docs` 폴더에서 자동 배포. `python3 scripts/audit_decisions.py` 로 `docs/index.html` 을 다시 만들고 커밋하면 사이트에 반영됩니다.)*
@@ -168,7 +168,7 @@ cognitive-ledger/
 ```text
 $ python3 -m unittest discover -s tests -v
 ...
-Ran 19 tests in 0.002s
+Ran 29 tests in 0.011s
 
 OK
 ```
@@ -204,7 +204,8 @@ Brier score 계산(알려진 값 0.14), 구간별 보정 집계, 분야별 집�
 
 ---
 
-## 주의
+## 주의 / 라이선스
 
+- MIT License — [LICENSE](LICENSE)
 - 이 도구는 기록·성찰 보조 도구이며 투자·법률·세무 조언이 아닙니다.
 - 샘플 데이터는 전부 합성이며 실존 개인·기업 정보를 포함하지 않습니다.
