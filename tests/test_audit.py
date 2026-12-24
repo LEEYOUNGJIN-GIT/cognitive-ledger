@@ -264,6 +264,93 @@ class TestV06BiasTagsSortEmptyUndo(unittest.TestCase):
         self.assertIn("놓친 기회비용 (8)", self.doc)
 
 
+def _import_record(**kw):
+    rec = {
+        "id": "IMP-001", "date": "2026-11-01", "category": "learning",
+        "hypothesis": "가져오기 테스트용 가설", "confidence_pct": 70,
+        "opportunity_cost": 10000, "outcome_status": "hit",
+        "actual_result": "결과", "review_date": "2026-11-30",
+    }
+    rec.update(kw)
+    return rec
+
+
+class TestV07ImportValidationSummaryCardsStorage(unittest.TestCase):
+    def setUp(self):
+        self.decisions = audit.load_decisions(REPO_ROOT / "data" / "sample_decisions.jsonl")
+        self.as_of = date(2026, 12, 23)
+        self.a = audit.compute_analytics(self.decisions, as_of=self.as_of)
+        self.doc = audit.render_html(self.decisions, self.a)
+
+    def _lines(self, *recs):
+        return "\n".join(r if isinstance(r, str) else json.dumps(r, ensure_ascii=False) for r in recs) + "\n"
+
+    def test_validate_jsonl_import_valid_duplicates_errors(self):
+        sample_line = json.dumps({k: self.decisions[0][k] for k in audit.IMPORT_FIELDS}, ensure_ascii=False)
+        text = self._lines(_import_record(id="IMP-001"), _import_record(id="IMP-002"),
+                           _import_record(id="IMP-001"), sample_line)
+        report = audit.validate_jsonl_import(text, existing_ids={"CL-2026-001"})
+        self.assertEqual(report["total"], 4)
+        self.assertEqual([v["id"] for v in report["valid"]], ["IMP-001", "IMP-002"])
+        self.assertEqual(report["duplicates"], ["IMP-001", "CL-2026-001"])
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["valid"][0]["confidence_pct"], 70)
+        self.assertEqual(report["valid"][0]["actual_result"], "결과")
+        self.assertEqual(report["valid"][0]["outcome_status"], "hit")
+
+    def test_validate_errors_detected_per_line(self):
+        cases = [
+            ("{bad json", 1, "JSON 파싱 오류"),
+            ("[1, 2, 3]", 1, "JSON 객체가 아닙니다"),
+            (_import_record(id="IMP-003", date="2026-13-40"), 1, "날짜 오류"),
+            (_import_record(id="IMP-004", confidence_pct=120), 1, "confidence_pct 오류"),
+            (_import_record(id="IMP-005", confidence_pct=70.5), 1, "confidence_pct 오류"),
+            (_import_record(id="IMP-006", opportunity_cost=-1), 1, "opportunity_cost 오류"),
+            (_import_record(id="IMP-007", outcome_status="unknown"), 1, "outcome_status 오류"),
+            (_import_record(id="IMP-008", hypothesis="   "), 1, "hypothesis가 비어 있습니다"),
+            (_import_record(id=""), 1, "id가 비어 있습니다"),
+        ]
+        for rec, line_no, msg in cases:
+            report = audit.validate_jsonl_import(self._lines(rec), existing_ids=set())
+            self.assertEqual(report["valid"], [], msg)
+            self.assertEqual(len(report["errors"]), 1, msg)
+            self.assertEqual(report["errors"][0]["line"], line_no, msg)
+            self.assertIn(msg, report["errors"][0]["message"])
+        missing = audit.validate_jsonl_import(self._lines({"id": "X"}), set())
+        self.assertIn("필드 누락", missing["errors"][0]["message"])
+        self.assertIn("hypothesis", missing["errors"][0]["message"])
+        # 빈 줄은 건너뛰고 total 에 세지 않는다
+        blank = audit.validate_jsonl_import("\n\n" + self._lines(_import_record(id="IMP-009")) + "\n", set())
+        self.assertEqual(blank["total"], 1)
+        self.assertEqual(len(blank["valid"]), 1)
+        self.assertEqual(blank["errors"], [])
+
+    def test_bias_summary_items(self):
+        items = audit.bias_summary_items(self.decisions, self.as_of)
+        self.assertEqual([i["key"] for i in items], [k for k, _ in audit.BIAS_TAGS])
+        by_key = {i["key"]: i for i in items}
+        self.assertEqual(by_key["overconfident"]["count"], 2)
+        self.assertEqual(by_key["costly"]["count"], 8)
+        self.assertAlmostEqual(by_key["costly"]["share"], 8 / 15 * 100)
+        self.assertAlmostEqual(by_key["underconfident"]["share"], 1 / 15 * 100)
+
+    def test_html_v07_import_toast_cards_storage(self):
+        for needle in ("v0.7", 'id="catSummaryCards"', 'id="biasSummaryCards"', "sum-card",
+                       "data-sum-cat=\"investment\"", "data-sum-bias=\"costly\"",
+                       "전체 결정의 53.3%", "분야 · 편향 태그별 집계 요약 카드",
+                       "validateImportLines", "IMPORT_FIELDS", "아무것도 추가하지 않았습니다",
+                       "중복 건너뜀", "showToast", 'id="toast"', 'role="status"',
+                       "JSONL 가져오기 — 추가 ", 'id="storageAlert"', 'id="storageAlertText"',
+                       'id="storageAlertClose"', "storageErrorKind", "storageIssueText",
+                       "QuotaExceededError", "NS_ERROR_DOM_QUOTA_REACHED", "flagStorageIssue",
+                       "updateStorageAlert", "브라우저 저장 공간(localStorage)이 가득 찼습니다",
+                       "이 탭을 닫을 때까지 이번 세션에만 유지됩니다"):
+            self.assertIn(needle, self.doc)
+        # SSR 요약 카드: 투자 4건 · 적중률 37.5%
+        self.assertIn('<p class="sc-value">4건</p>', self.doc)
+        self.assertIn("평가 4 · 적중률 37.5%", self.doc)
+
+
 class TestCLI(unittest.TestCase):
     def test_missing_input_returns_2(self):
         buf = io.StringIO()

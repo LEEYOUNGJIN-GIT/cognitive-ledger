@@ -26,6 +26,14 @@ v0.6 추가
   · 삭제 1회성 확인 + 되돌리기(Undo) — 첫 클릭은 ‘정말 삭제?’, 확인 삭제 뒤에는
     되돌리기 바에서 복구할 수 있다
 
+v0.7 추가
+  · JSONL 가져오기 사전 검증 — 전체 줄을 먼저 검증해(필드·확신도·기회비용·결과·날짜·ID)
+    오류가 1건이라도 있으면 아무것도 추가하지 않고 오류 행을 알려 준다
+  · 중복 ID 방지(기존 샘플·내 기록·같은 파일 내 중복) → 중복 건은 건너뛴다
+  · 가져오기 건수 요약 토스트 — 추가 N건 · 중복 건너뜀 M건 · 오류 0건을 화면 아래 토스트로 표시
+  · 분야별 · 편향 태그별 집계 요약 카드 패널
+  · localStorage 저장 실패/용량 초과 시 안전 안내 배너 (백업·정리 방법 안내)
+
 사용 예:
     python3 scripts/audit_decisions.py
     python3 scripts/audit_decisions.py --input data/sample_decisions.jsonl --output docs/index.html
@@ -313,6 +321,102 @@ def bias_counts(decisions: list[dict], as_of: date) -> dict[str, int]:
     return counts
 
 
+IMPORT_FIELDS = tuple(f for f in REQUIRED_FIELDS if f != "actual_result")
+
+
+def _import_int(v):
+    """JSONL 가져오기 숫자 검사 — JS Number() 와 비슷하게 숫자·숫자 문자열을 정수로 받는다."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        num = float(v)
+    elif isinstance(v, str) and v.strip():
+        try:
+            num = float(v.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    if num != int(num):
+        return None
+    return int(num)
+
+
+def validate_jsonl_import(text: str, existing_ids=None) -> dict:
+    """v0.7: 브라우저 JSONL 가져오기 사전 검증 — JS validateImportLines() 와 같은 규칙.
+
+    전체 줄을 먼저 검증한다. errors 가 1건이라도 있으면 아무것도 가져오지 않는다.
+    이미 있는 ID(샘플 · 내 기록 · 같은 파일 안 중복)는 duplicates 로 건너뛴다.
+    """
+    seen = set(existing_ids or ())
+    valid: list[dict] = []
+    duplicates: list[str] = []
+    errors: list[dict] = []
+    total = 0
+    for line_no, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line:
+            continue
+        total += 1
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            errors.append({"line": line_no, "message": "JSON 파싱 오류"})
+            continue
+        if not isinstance(obj, dict):
+            errors.append({"line": line_no, "message": "JSON 객체가 아닙니다"})
+            continue
+        missing = [k for k in IMPORT_FIELDS if k not in obj]
+        if missing:
+            errors.append({"line": line_no, "message": "필드 누락: " + ", ".join(missing)})
+            continue
+        ident = str(obj.get("id") if obj.get("id") is not None else "").strip()
+        if not ident:
+            errors.append({"line": line_no, "message": "id가 비어 있습니다"})
+            continue
+        try:
+            date.fromisoformat(str(obj["date"]))
+            date.fromisoformat(str(obj["review_date"]))
+        except ValueError:
+            errors.append({"line": line_no, "message": "날짜 오류 (YYYY-MM-DD)"})
+            continue
+        conf = _import_int(obj["confidence_pct"])
+        if conf is None or conf < 0 or conf > 100:
+            errors.append({"line": line_no, "message": "confidence_pct 오류 (0~100 정수)"})
+            continue
+        opp = _import_int(obj["opportunity_cost"])
+        if opp is None or opp < 0:
+            errors.append({"line": line_no, "message": "opportunity_cost 오류 (0 이상 정수)"})
+            continue
+        outcome = str(obj["outcome_status"]).lower()
+        if outcome not in VALID_OUTCOMES:
+            errors.append({"line": line_no, "message": "outcome_status 오류 (hit/partial/miss/pending)"})
+            continue
+        if not isinstance(obj["hypothesis"], str) or not obj["hypothesis"].strip():
+            errors.append({"line": line_no, "message": "hypothesis가 비어 있습니다"})
+            continue
+        if ident in seen:
+            duplicates.append(ident)
+            continue
+        seen.add(ident)
+        valid.append({
+            "id": ident, "date": str(obj["date"]), "category": str(obj["category"]),
+            "hypothesis": str(obj["hypothesis"]), "confidence_pct": conf,
+            "opportunity_cost": opp, "outcome_status": outcome,
+            "actual_result": str(obj.get("actual_result", "") or ""),
+            "review_date": str(obj["review_date"]),
+        })
+    return {"total": total, "valid": valid, "duplicates": duplicates, "errors": errors}
+
+
+def bias_summary_items(decisions: list[dict], as_of: date) -> list[dict]:
+    """v0.7: 편향 태그별 집계 요약 카드 데이터 (건수 · 전체 결정 대비 비율)."""
+    counts = bias_counts(decisions, as_of)
+    total = len(decisions)
+    return [{"key": k, "label": label, "count": counts[k],
+             "share": (counts[k] / total * 100.0) if total else 0.0} for k, label in BIAS_TAGS]
+
+
 def sort_decisions(decisions: list[dict], mode: str = "date_desc") -> list[dict]:
     """의사결정 목록 정렬 — JS sortedDecisions() 와 같은 규칙 (v0.6)."""
     rows = list(decisions)
@@ -499,6 +603,21 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
 .bias-group{margin:0 0 12px}
 .tb-label{font-size:12px;font-weight:700;color:#667085;margin-right:4px}
 .pill.user{background:#ccfbf1;color:#0f766e;margin-left:4px}
+.storage-alert{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0;padding:12px 14px;border:1px solid #fecdca;background:#fef3f2;color:#912018;border-radius:12px;font-size:12.5px}
+.storage-alert[hidden]{display:none}
+.storage-alert strong{color:#b42318}
+.storage-alert .btn{margin-left:auto}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;max-width:min(560px,92vw);padding:12px 16px;border-radius:12px;background:#101828;color:#fff;font-size:13px;font-weight:600;box-shadow:0 10px 28px rgba(16,24,40,.25)}
+.toast[hidden]{display:none}
+.toast.ok{background:#067647}
+.toast.warn{background:#b54708}
+.toast.err{background:#b42318}
+.sum-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.sum-card{border:1px solid #e4e7ec;border-radius:12px;padding:12px 14px;background:#f9fafb}
+.sum-card .sc-title{margin:0;font-size:12px;font-weight:700;color:#475467}
+.sum-card .sc-value{margin:4px 0 2px;font-size:20px;font-weight:700}
+.sum-card .sc-sub{margin:0;font-size:11.5px;color:#667085}
+.sub-h{margin:14px 0 8px;font-size:13px;color:#344054}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .related-demos{margin:4px 0 0;padding:14px 16px;border:1px solid #e4e7ec;border-radius:14px;background:#fff}
 .related-demos .rd-title{margin:0;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#667085}
@@ -509,7 +628,7 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
 .related-demos a[aria-current="page"]{background:#101828;border-color:#101828;color:#fff}
 @media (max-width:480px){.top h1{font-size:22px}.panel{padding:16px 14px}.card .value{font-size:21px}.search{min-width:0;width:100%;margin-left:0}.user-count{margin-left:0}}
 @media (max-width:420px){.related-demos{padding:12px}.related-demos .rd-sub{font-size:11.5px}.related-demos a{font-size:11.5px;padding:4px 9px}}
-@media print{body{background:#fff}.top{background:#fff;color:#101828;padding:14px 0 10px;border-bottom:2px solid #101828}.top .eyebrow,.top .sub{color:#475467}.related-demos{display:none!important}.panel,.card{box-shadow:none;border-color:#98a2b3;break-inside:avoid}main{padding:12px 0}.table-wrap{overflow:visible}}
+@media print{body{background:#fff}.top{background:#fff;color:#101828;padding:14px 0 10px;border-bottom:2px solid #101828}.top .eyebrow,.top .sub{color:#475467}.related-demos,.storage-alert,.toast{display:none!important}.panel,.card{box-shadow:none;border-color:#98a2b3;break-inside:avoid}main{padding:12px 0}.table-wrap{overflow:visible}}
 """
 
 REPORT_JS = r"""(function () {
@@ -583,19 +702,64 @@ REPORT_JS = r"""(function () {
     return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
   }
 
-  // ---------- localStorage ----------
+  // ---------- localStorage (v0.7: 저장 실패·용량 초과 안전 안내) ----------
+  var storageIssue = null;
+  var toastTimer = null;
+  function showToast(text, cls, ms) {
+    var el = $("toast");
+    if (!el) return;
+    el.textContent = text;
+    el.className = "toast" + (cls ? " " + cls : "");
+    el.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, ms || 6000);
+  }
+  function storageErrorKind(err) {
+    if (!err) return "unknown";
+    var name = err.name || "";
+    var code = err.code;
+    if (name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED" || code === 22 || code === 1014) return "quota";
+    if (name === "SecurityError" || code === 18) return "denied";
+    return "unknown";
+  }
+  function storageIssueText(kind) {
+    if (kind === "quota") return "브라우저 저장 공간(localStorage)이 가득 찼습니다 — 방금 바꾼 내 기록은 새로고침하면 사라질 수 있습니다. ‘JSONL 내보내기’로 먼저 백업한 뒤 ‘내 기록 전체 삭제’ 또는 ‘샘플 데이터 복원’으로 공간을 비워 주세요.";
+    if (kind === "denied") return "이 브라우저에서는 localStorage를 사용할 수 없습니다 (시크릿 모드·저장 차단 등) — 새 기록은 이 탭을 닫을 때까지 이번 세션에만 유지됩니다. ‘JSONL 내보내기’로 백업해 두세요.";
+    return "localStorage 저장에 실패했습니다 — 새 기록이 이번 세션에만 유지될 수 있습니다. ‘JSONL 내보내기’로 백업해 두세요.";
+  }
+  function updateStorageAlert() {
+    var box = $("storageAlert");
+    if (!box) return;
+    if (storageIssue) {
+      var txt = $("storageAlertText");
+      if (txt) txt.textContent = storageIssueText(storageIssue);
+      box.hidden = false;
+    } else {
+      box.hidden = true;
+    }
+  }
+  function flagStorageIssue(kind) {
+    storageIssue = kind || "unknown";
+    storageOk = false;
+    updateStorageAlert();
+  }
   function loadUser() {
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return [];
       var arr = JSON.parse(raw);
       if (!Array.isArray(arr)) return [];
+      storageOk = true;
       return arr.filter(function (d) { return d && typeof d === "object" && d.id && d.outcome_status; });
-    } catch (err) { storageOk = false; return []; }
+    } catch (err) { flagStorageIssue(storageErrorKind(err)); return []; }
   }
   function saveUser() {
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state.user)); }
-    catch (err) { storageOk = false; }
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state.user));
+      storageOk = true;
+      if (storageIssue) { storageIssue = null; updateStorageAlert(); }
+      return true;
+    } catch (err) { flagStorageIssue(storageErrorKind(err)); return false; }
   }
 
   // ---------- 분석 (Python compute_analytics 와 동일 로직) ----------
@@ -806,6 +970,23 @@ REPORT_JS = r"""(function () {
     });
     $("biasFilters").innerHTML = biasHtml;
 
+    // v0.7: 분야별 · 편향 태그별 집계 요약 카드
+    $("catSummaryCards").innerHTML = a.categories.map(function (c) {
+      var acc = c.n_scored ? c.accuracy.toFixed(1) + "%" : "—";
+      var gap = c.n_scored ? ((c.gap >= 0 ? "+" : "") + c.gap.toFixed(1) + "%p") : "—";
+      return '<div class="sum-card" data-sum-cat="' + esc(c.key) + '"><p class="sc-title">' + esc(c.label) + '</p>' +
+        '<p class="sc-value">' + c.n_total + '건</p>' +
+        '<p class="sc-sub">평가 ' + c.n_scored + ' · 적중률 ' + acc + ' · 과신 갭 ' + gap + '</p>' +
+        '<p class="sc-sub">놓친 기회비용 ' + esc(wonKrw(c.missed_cost)) + ' · 대기 ' + c.pending + '건</p></div>';
+    }).join("");
+    $("biasSummaryCards").innerHTML = BIAS_TAGS.map(function (t) {
+      var n = bcounts[t[0]] || 0;
+      var share = decisions.length ? (n / decisions.length * 100) : 0;
+      return '<div class="sum-card bias" data-sum-bias="' + t[0] + '"><p class="sc-title">' + esc(t[1]) +
+        ' <span class="bias-tag ' + t[0] + '">' + esc(t[1]) + '</span></p><p class="sc-value">' + n + '건</p>' +
+        '<p class="sc-sub">전체 결정의 ' + share.toFixed(1) + '%</p></div>';
+    }).join("");
+
     // audit log rows (필터 + 정렬 + 사용자 기록 표시 + 1회성 삭제 확인 버튼)
     var q = state.q.trim().toLowerCase();
     var shown = 0;
@@ -974,45 +1155,72 @@ REPORT_JS = r"""(function () {
     setMsg("CSV 내보내기: " + rows.length + "건 — Excel·Google Sheets에서 바로 열 수 있습니다 (UTF-8 BOM).", "ok");
   }
 
+  // ---------- v0.7: JSONL 가져오기 사전 검증 (오류 1건이라도 있으면 아무것도 추가하지 않는다) ----------
+  var IMPORT_FIELDS = ["id", "date", "category", "hypothesis", "confidence_pct", "opportunity_cost", "outcome_status", "review_date"];
+  function validateImportLines(text, existingIds) {
+    var lines = String(text).split(/\r?\n/);
+    var valid = [], duplicates = [], errors = [], seen = {}, total = 0;
+    Object.keys(existingIds || {}).forEach(function (k) { seen[k] = true; });
+    lines.forEach(function (raw, idx) {
+      var line = raw.trim();
+      if (!line) return;
+      total++;
+      var lineNo = idx + 1;
+      function err(msg) { errors.push({ line: lineNo, message: msg }); }
+      var obj;
+      try { obj = JSON.parse(line); }
+      catch (e) { err("JSON 파싱 오류"); return; }
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) { err("JSON 객체가 아닙니다"); return; }
+      var missing = IMPORT_FIELDS.filter(function (k) { return !(k in obj); });
+      if (missing.length) { err("필드 누락: " + missing.join(", ")); return; }
+      var id = String(obj.id === null || obj.id === undefined ? "" : obj.id).trim();
+      if (!id) { err("id가 비어 있습니다"); return; }
+      if (!isValidDate(String(obj.date)) || !isValidDate(String(obj.review_date))) { err("날짜 오류 (YYYY-MM-DD)"); return; }
+      var conf = Number(obj.confidence_pct);
+      if (obj.confidence_pct === "" || obj.confidence_pct === null || !isFinite(conf) || Math.floor(conf) !== conf || conf < 0 || conf > 100) {
+        err("confidence_pct 오류 (0~100 정수)"); return;
+      }
+      var opp = Number(obj.opportunity_cost);
+      if (obj.opportunity_cost === "" || obj.opportunity_cost === null || !isFinite(opp) || Math.floor(opp) !== opp || opp < 0) {
+        err("opportunity_cost 오류 (0 이상 정수)"); return;
+      }
+      var outcome = String(obj.outcome_status).toLowerCase();
+      if (OUTCOME_LABEL[outcome] === undefined) { err("outcome_status 오류 (hit/partial/miss/pending)"); return; }
+      if (typeof obj.hypothesis !== "string" || !obj.hypothesis.trim()) { err("hypothesis가 비어 있습니다"); return; }
+      if (seen[id]) { duplicates.push(id); return; }
+      seen[id] = true;
+      valid.push({
+        id: id, date: String(obj.date), category: String(obj.category), hypothesis: String(obj.hypothesis),
+        confidence_pct: conf, opportunity_cost: opp, outcome_status: outcome,
+        actual_result: String(obj.actual_result || ""), review_date: String(obj.review_date), _user: true
+      });
+    });
+    return { total: total, valid: valid, duplicates: duplicates, errors: errors };
+  }
+
   function importJsonl(text, fileName) {
     try {
-      var lines = text.split(/\r?\n/);
-      var added = 0, skipped = 0, errors = [];
-      var used = {};
-      baseDecisions.concat(state.user).forEach(function (d) { used[d.id] = true; });
-      lines.forEach(function (raw, idx) {
-        var line = raw.trim();
-        if (!line) return;
-        var obj;
-        try { obj = JSON.parse(line); }
-        catch (e) { errors.push((idx + 1) + "행 JSON 오류"); return; }
-        var need = ["id", "date", "category", "hypothesis", "confidence_pct", "opportunity_cost", "outcome_status", "review_date"];
-        var missing = need.filter(function (k) { return !(k in obj); });
-        if (missing.length) { errors.push((idx + 1) + "행 필드 누락: " + missing.join(", ")); return; }
-        var conf = parseInt(obj.confidence_pct, 10);
-        if (isNaN(conf) || conf < 0 || conf > 100) { errors.push((idx + 1) + "행 confidence_pct 오류"); return; }
-        var opp = parseInt(obj.opportunity_cost, 10);
-        if (isNaN(opp) || opp < 0) { errors.push((idx + 1) + "행 opportunity_cost 오류"); return; }
-        if (OUTCOME_LABEL[String(obj.outcome_status).toLowerCase()] === undefined) { errors.push((idx + 1) + "행 outcome_status 오류"); return; }
-        if (!isValidDate(obj.date) || !isValidDate(obj.review_date)) { errors.push((idx + 1) + "행 날짜 오류"); return; }
-        var id = String(obj.id);
-        if (used[id]) { skipped++; return; }
-        used[id] = true;
-        state.user.push({
-          id: id, date: obj.date, category: String(obj.category), hypothesis: String(obj.hypothesis),
-          confidence_pct: conf, opportunity_cost: opp,
-          outcome_status: String(obj.outcome_status).toLowerCase(),
-          actual_result: String(obj.actual_result || ""), review_date: obj.review_date, _user: true
-        });
-        added++;
-      });
-      saveUser();
+      var existing = {};
+      baseDecisions.concat(state.user).forEach(function (d) { existing[d.id] = true; });
+      var report = validateImportLines(text, existing);
+      if (report.errors.length) {
+        var shown = report.errors.slice(0, 5).map(function (e) { return e.line + "행 " + e.message; }).join(" / ");
+        var emsg = "가져오기 중단: " + report.errors.length + "건 오류 — 아무것도 추가하지 않았습니다 (" + shown + (report.errors.length > 5 ? " …" : "") + ") — " + fileName;
+        setMsg(emsg, "err");
+        showToast("JSONL 가져오기 중단 — 오류 " + report.errors.length + "건 · 추가 0건", "err");
+        return;
+      }
+      report.valid.forEach(function (d) { state.user.push(d); });
+      if (report.valid.length) saveUser();
       render();
-      var msg = "가져오기 완료: " + added + "건 추가" + (skipped ? ", " + skipped + "건 중복 건너뜀" : "") +
-        (errors.length ? ", " + errors.length + "건 오류(" + errors.slice(0, 3).join(" / ") + ")" : "") + " — " + fileName;
-      setMsg(msg, added ? "ok" : "err");
+      var dupText = report.duplicates.length ? "" + report.duplicates.length + "건 중복 건너뜀" : "중복 0건";
+      var msg = "가져오기 완료: 추가 " + report.valid.length + "건 · " + dupText + " · 오류 0건 — " + fileName;
+      setMsg(msg, report.valid.length ? "ok" : "");
+      showToast("JSONL 가져오기 — 추가 " + report.valid.length + "건 · 중복 건너뜀 " + report.duplicates.length + "건 · 오류 0건", report.valid.length ? "ok" : "warn");
+      if (!storageOk) setMsg(msg + " (localStorage 저장 실패 — 아래 안내 참고: 이번 세션에만 유지됩니다)", "err");
     } catch (err) {
       setMsg("가져오기 오류: " + (err && err.message ? err.message : err), "err");
+      showToast("JSONL 가져오기 실패", "err");
     }
   }
 
@@ -1124,8 +1332,16 @@ REPORT_JS = r"""(function () {
   });
 
   // ---------- 초기화 ----------
+  var storageAlertClose = $("storageAlertClose");
+  if (storageAlertClose) storageAlertClose.addEventListener("click", function () {
+    storageIssue = null;
+    updateStorageAlert();
+  });
   state.user = loadUser();
-  if (!storageOk) setMsg("이 브라우저에서는 localStorage를 사용할 수 없어, 새 결정은 이번 세션 동안만 유지됩니다.", "err");
+  updateStorageAlert();
+  if (!storageOk) setMsg(storageIssue === "quota"
+    ? "localStorage 저장 공간이 가득 차 내 기록을 불러오지 못했습니다 — 아래 안내를 확인하세요."
+    : "이 브라우저에서는 localStorage를 사용할 수 없어, 새 결정은 이번 세션 동안만 유지됩니다.", "err");
   else if (state.user.length) setMsg("localStorage에서 내 기록 " + state.user.length + "건을 불러왔습니다.", "ok");
   $("fDate").value = AS_OF;
   $("fReview").value = AS_OF;
@@ -1331,6 +1547,28 @@ def render_html(decisions: list[dict], a: dict) -> str:
 
     cal_svg = svg_calibration(a["buckets"])
 
+    # v0.7: 분야 · 편향 태그별 집계 요약 카드 (JS render() 와 같은 마크업)
+    cat_cards = []
+    for c in a["categories"]:
+        acc = f"{c['accuracy']:.1f}%" if c["n_scored"] else "—"
+        gap = f"{c['gap']:+.1f}%p" if c["n_scored"] else "—"
+        cat_cards.append(
+            f'<div class="sum-card" data-sum-cat="{esc(c["key"])}"><p class="sc-title">{esc(c["label"])}</p>'
+            f'<p class="sc-value">{c["n_total"]}건</p>'
+            f'<p class="sc-sub">평가 {c["n_scored"]} · 적중률 {acc} · 과신 갭 {gap}</p>'
+            f'<p class="sc-sub">놓친 기회비용 {esc(fmt_won_krw(c["missed_cost"]))} · 대기 {c["pending"]}건</p></div>'
+        )
+    cat_summary_cards = "".join(cat_cards)
+    bias_cards = []
+    for b in bias_summary_items(decisions, a["as_of"]):
+        bias_cards.append(
+            f'<div class="sum-card bias" data-sum-bias="{esc(b["key"])}"><p class="sc-title">{esc(b["label"])} '
+            f'<span class="bias-tag {esc(b["key"])}">{esc(b["label"])}</span></p>'
+            f'<p class="sc-value">{b["count"]}건</p>'
+            f'<p class="sc-sub">전체 결정의 {b["share"]:.1f}%</p></div>'
+        )
+    bias_summary_cards = "".join(bias_cards)
+
     public_rows = [{
         "id": d["id"], "date": d["date"], "category": d["category"], "hypothesis": d["hypothesis"],
         "confidence_pct": d["confidence_pct"], "opportunity_cost": d["opportunity_cost"],
@@ -1363,12 +1601,17 @@ def render_html(decisions: list[dict], a: dict) -> str:
 <body>
 <header class="top">
   <div class="wrap">
-    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.6</p>
+    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.7</p>
     <h1>의사결정 감사로그 · 인지편향 리포트 <span class="tag">샘플 데이터</span></h1>
     <p class="sub">기준일 {esc(a['as_of'].isoformat())} · 결정 {a['n_total']}건 (평가 완료 {a['n_scored']} · 대기 {a['n_pending']}) · 합성(synthetic) 의사결정 기록</p>
   </div>
 </header>
 <main class="wrap">
+<div class="storage-alert" id="storageAlert" role="alert" hidden>
+  <strong>저장 공간 안내</strong>
+  <span id="storageAlertText"></span>
+  <button type="button" class="btn" id="storageAlertClose">닫기</button>
+</div>
 {cards}
   <section class="panel" id="entryPanel">
     <h2>새 결정 기록 <span class="tag" style="background:#e6fffa;color:#0f766e">localStorage · 브라우저에만 저장</span></h2>
@@ -1416,6 +1659,14 @@ def render_html(decisions: list[dict], a: dict) -> str:
     <h2>분야별 정확도 · 기회비용</h2>
     <div id="catTable">{cat_table}</div>
   </section>
+  <section class="panel" id="summaryPanel">
+    <h2>분야 · 편향 태그별 집계 요약 카드</h2>
+    <h3 class="sub-h">분야별</h3>
+    <div class="sum-cards" id="catSummaryCards">{cat_summary_cards}</div>
+    <h3 class="sub-h">편향 태그별</h3>
+    <div class="sum-cards" id="biasSummaryCards">{bias_summary_cards}</div>
+    <p class="note">편향 태그는 한 결정에 여러 개 붙을 수 있어 비율 합이 100%를 넘을 수 있습니다. 내 기록을 추가·삭제·가져오기하면 카드도 즉시 다시 계산됩니다.</p>
+  </section>
   <section class="panel">
     <h2>놓친 기회비용 리뷰 (Missed Opportunity-Cost Review)</h2>
     <div id="overdueBox">{overdue_html}</div>
@@ -1457,6 +1708,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
   </footer>
 </main>
 <script id="initialDecisions" type="application/json">{payload}</script>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script>{js}</script>
 </body>
 </html>
