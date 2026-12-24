@@ -207,6 +207,63 @@ class TestAnalytics(unittest.TestCase):
         self.assertIn('id="initialDecisions"', doc)
 
 
+class TestV06BiasTagsSortEmptyUndo(unittest.TestCase):
+    def setUp(self):
+        self.decisions = audit.load_decisions(REPO_ROOT / "data" / "sample_decisions.jsonl")
+        self.as_of = date(2026, 12, 23)
+        self.a = audit.compute_analytics(self.decisions, as_of=self.as_of)
+        self.doc = audit.render_html(self.decisions, self.a)
+
+    def test_bias_tag_rules(self):
+        self.assertEqual(audit.bias_tags(
+            _decision(confidence_pct=85, outcome_status="miss", opportunity_cost=100, _review=date(2026, 6, 1)),
+            date(2026, 12, 23)), ["overconfident", "costly", "highconf"])
+        self.assertEqual(audit.bias_tags(_decision(confidence_pct=50, outcome_status="hit",
+                                                   opportunity_cost=0), date(2026, 12, 23)), ["underconfident"])
+        self.assertEqual(audit.bias_tags(_decision(confidence_pct=60, outcome_status="pending",
+                                                   opportunity_cost=0, review_date="2026-01-01"),
+                                         date(2026, 12, 23)), ["overdue"])
+        self.assertEqual(audit.bias_tags(_decision(confidence_pct=60, outcome_status="pending",
+                                                   opportunity_cost=0, review_date="2026-12-31"),
+                                         date(2026, 12, 23)), [])
+
+    def test_bias_counts_on_sample(self):
+        self.assertEqual(audit.bias_counts(self.decisions, self.as_of),
+                         {"overconfident": 2, "underconfident": 1, "costly": 8, "overdue": 1, "highconf": 2})
+
+    def test_filter_by_bias_and_tag_search(self):
+        over = audit.filter_decisions(self.decisions, bias="overconfident", as_of=self.as_of)
+        self.assertEqual([d["id"] for d in over], ["CL-2026-007", "CL-2026-013"])
+        self.assertEqual([d["id"] for d in audit.filter_decisions(
+            self.decisions, q="과신", as_of=self.as_of)], ["CL-2026-007", "CL-2026-013"])
+        self.assertEqual([d["id"] for d in audit.filter_decisions(
+            self.decisions, bias="overdue", as_of=self.as_of)], ["CL-2026-014"])
+        self.assertEqual(audit.filter_decisions(self.decisions, cat="investment", bias="overdue",
+                                                as_of=self.as_of), [])
+
+    def test_sort_modes(self):
+        self.assertEqual([d["id"] for d in audit.sort_decisions(self.decisions, "date_desc")][:3],
+                         ["CL-2026-015", "CL-2026-014", "CL-2026-013"])
+        self.assertEqual([d["id"] for d in audit.sort_decisions(self.decisions, "date_asc")][:3],
+                         ["CL-2026-001", "CL-2026-002", "CL-2026-003"])
+        self.assertEqual([d["id"] for d in audit.sort_decisions(self.decisions, "conf_desc")][:3],
+                         ["CL-2026-011", "CL-2026-007", "CL-2026-003"])
+        self.assertEqual([d["id"] for d in audit.sort_decisions(self.decisions, "conf_asc")][0],
+                         "CL-2026-009")
+
+    def test_html_v06_parts(self):
+        for needle in ('id="biasFilters"', 'data-group="bias"',
+                       'id="logSort"', "최신순", "오래된순", "확신도 높은순", "확신도 낮은순",
+                       'id="undoBar"', 'id="undoBtn"', 'id="undoDismiss"', "pendingConfirmId",
+                       "정말 삭제?", "row-del confirm", "row-del-cancel", "lastDeleted",
+                       "empty-row", "clearFiltersBtn", "필터 초기화", "bias-tag",
+                       "biasFilters", "sortedDecisions", "biasTags", "state.sort", "v0.6"):
+            self.assertIn(needle, self.doc)
+        self.assertIn("data-bias='overconfident'", self.doc)
+        self.assertIn("과신 (2)", self.doc)
+        self.assertIn("놓친 기회비용 (8)", self.doc)
+
+
 class TestCLI(unittest.TestCase):
     def test_missing_input_returns_2(self):
         buf = io.StringIO()

@@ -18,6 +18,14 @@ v0.5 추가
   · `샘플 데이터 복원` 버튼 — localStorage를 편집/초기화한 사용자가 한 번에
     쇼케이스 데이터셋으로 되돌아갈 수 있다 (localStorage 키 제거 + 필터·검색 초기화)
 
+v0.6 추가
+  · 편향/결과 태그 검색·필터 — 과신 · 과소확신 · 놓친 기회비용 · 검토 지연 · 고확신 태그를
+    행에 표시하고, 태그 칩으로 거르거나 검색어로 찾을 수 있다
+  · 의사결정 목록 정렬 — 최신순 / 오래된순 / 확신도 높은순 / 확신도 낮은순
+  · 빈 상태 안내 — 필터 결과가 0건이면 안내와 ‘필터 초기화’ 버튼 표시
+  · 삭제 1회성 확인 + 되돌리기(Undo) — 첫 클릭은 ‘정말 삭제?’, 확인 삭제 뒤에는
+    되돌리기 바에서 복구할 수 있다
+
 사용 예:
     python3 scripts/audit_decisions.py
     python3 scripts/audit_decisions.py --input data/sample_decisions.jsonl --output docs/index.html
@@ -267,6 +275,81 @@ def compute_analytics(decisions: list[dict], as_of: date) -> dict:
     }
 
 
+BIAS_TAGS = [
+    ("overconfident", "과신"),
+    ("underconfident", "과소확신"),
+    ("costly", "놓친 기회비용"),
+    ("overdue", "검토 지연"),
+    ("highconf", "고확신"),
+]
+BIAS_LABEL = dict(BIAS_TAGS)
+SORT_MODES = ("date_desc", "date_asc", "conf_desc", "conf_asc")
+
+
+def bias_tags(d: dict, as_of: date) -> list[str]:
+    """한 결정에 붙는 편향/결과 태그 키 목록 — JS biasTags() 와 같은 규칙 (v0.6)."""
+    tags: list[str] = []
+    status = d.get("outcome_status", "")
+    conf = int(d.get("confidence_pct", 0) or 0)
+    scored = status in OUTCOME_SCORE
+    if scored and conf >= 70 and OUTCOME_SCORE[status] < 1.0:
+        tags.append("overconfident")
+    if scored and conf <= 50 and status == "hit":
+        tags.append("underconfident")
+    if status in ("miss", "partial") and int(d.get("opportunity_cost", 0) or 0) > 0:
+        tags.append("costly")
+    if status == "pending" and as_of is not None and str(d.get("review_date", "")) < as_of.isoformat():
+        tags.append("overdue")
+    if conf >= 85:
+        tags.append("highconf")
+    return tags
+
+
+def bias_counts(decisions: list[dict], as_of: date) -> dict[str, int]:
+    counts = {k: 0 for k, _ in BIAS_TAGS}
+    for d in decisions:
+        for t in bias_tags(d, as_of):
+            counts[t] += 1
+    return counts
+
+
+def sort_decisions(decisions: list[dict], mode: str = "date_desc") -> list[dict]:
+    """의사결정 목록 정렬 — JS sortedDecisions() 와 같은 규칙 (v0.6)."""
+    rows = list(decisions)
+    if mode == "date_asc":
+        rows.sort(key=lambda d: (d.get("date", ""), d.get("id", "")))
+    elif mode == "conf_desc":
+        rows.sort(key=lambda d: (-int(d.get("confidence_pct", 0) or 0), d.get("date", "")))
+    elif mode == "conf_asc":
+        rows.sort(key=lambda d: (int(d.get("confidence_pct", 0) or 0), d.get("date", "")))
+    else:  # date_desc
+        rows.sort(key=lambda d: (d.get("date", ""), d.get("id", "")), reverse=True)
+    return rows
+
+
+def filter_decisions(decisions: list[dict], cat: str = "all", status: str = "all",
+                     q: str = "", bias: str = "all", as_of: date | None = None) -> list[dict]:
+    """분야·결과·편향 태그·검색어 조합 필터 — JS render() 의 필터와 같은 규칙 (v0.6)."""
+    needle = (q or "").strip().lower()
+    out = []
+    for d in decisions:
+        tags = bias_tags(d, as_of) if as_of is not None else []
+        if cat != "all" and d.get("category") != cat:
+            continue
+        if status != "all" and d.get("outcome_status") != status:
+            continue
+        if bias != "all" and bias not in tags:
+            continue
+        text = " ".join([
+            str(d.get("id", "")), str(d.get("hypothesis", "")), str(d.get("actual_result", "") or ""),
+            " ".join(BIAS_LABEL.get(t, t) for t in tags),
+        ]).lower()
+        if needle and needle not in text:
+            continue
+        out.append(d)
+    return out
+
+
 def brier_grade(brier: float) -> str:
     if brier < 0.10:
         return "우수 (<0.10)"
@@ -399,6 +482,22 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
 .form-msg.ok{color:#067647;font-weight:600}
 .form-msg.err{color:#b42318;font-weight:600}
 .row-del{border:1px solid #fecdca;background:#fff;color:#b42318;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer}
+.row-del.confirm{background:#b42318;color:#fff;border-color:#b42318}
+.row-del-cancel{border:1px solid #d0d5dd;background:#fff;color:#344054;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer;margin-left:4px}
+.bias-tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#eef2f7;color:#475467;margin:1px 2px 1px 0;white-space:nowrap}
+.bias-tag.overconfident{background:#fdecea;color:#b42318}
+.bias-tag.underconfident{background:#eef2ff;color:#3538cd}
+.bias-tag.costly{background:#fef4e6;color:#b54708}
+.bias-tag.overdue{background:#fdecea;color:#b42318}
+.bias-tag.highconf{background:#e7f6ee;color:#067647}
+.empty-row td{text-align:center!important;padding:22px 10px;color:#667085;font-size:13px}
+.link-btn{border:none;background:none;color:#0d9488;font-weight:700;cursor:pointer;text-decoration:underline;font-size:13px;padding:0}
+.undo-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid #99f6e4;background:#f0fdfa;border-radius:10px;font-size:12.5px;color:#134e4a}
+.undo-bar[hidden]{display:none}
+.undo-bar .btn{padding:5px 10px;font-size:12px}
+.sort-select{padding:7px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:13px;background:#fff;color:#101828;font-family:inherit}
+.bias-group{margin:0 0 12px}
+.tb-label{font-size:12px;font-weight:700;color:#667085;margin-right:4px}
 .pill.user{background:#ccfbf1;color:#0f766e;margin-left:4px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .related-demos{margin:4px 0 0;padding:14px 16px;border:1px solid #e4e7ec;border-radius:14px;background:#fff}
@@ -424,7 +523,7 @@ REPORT_JS = r"""(function () {
   var STORAGE_KEY = "cognitive-ledger:user-decisions:v1";
   var baseDecisions = JSON.parse(document.getElementById("initialDecisions").textContent);
 
-  var state = { user: [], cat: "all", status: "all", q: "" };
+  var state = { user: [], cat: "all", status: "all", q: "", bias: "all", sort: "date_desc", pendingConfirmId: null, lastDeleted: null };
   var storageOk = true;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -447,6 +546,35 @@ REPORT_JS = r"""(function () {
   }
   function isScored(d) { return Object.prototype.hasOwnProperty.call(OUTCOME_SCORE, d.outcome_status); }
   function gapCls(g) { return (g !== null && g > 5) ? "gap-bad" : "gap-ok"; }
+
+  // ---------- v0.6 편향/결과 태그 · 정렬 ----------
+  var BIAS_TAGS = [["overconfident", "과신"], ["underconfident", "과소확신"], ["costly", "놓친 기회비용"], ["overdue", "검토 지연"], ["highconf", "고확신"]];
+  var BIAS_LABEL = {};
+  BIAS_TAGS.forEach(function (t) { BIAS_LABEL[t[0]] = t[1]; });
+  function biasTags(d) {
+    var tags = [], status = d.outcome_status, conf = +d.confidence_pct || 0;
+    var scored = isScored(d);
+    if (scored && conf >= 70 && OUTCOME_SCORE[status] < 1.0) tags.push("overconfident");
+    if (scored && conf <= 50 && status === "hit") tags.push("underconfident");
+    if ((status === "miss" || status === "partial") && (+d.opportunity_cost || 0) > 0) tags.push("costly");
+    if (status === "pending" && d.review_date && d.review_date < AS_OF) tags.push("overdue");
+    if (conf >= 85) tags.push("highconf");
+    return tags;
+  }
+  function sortedDecisions(rows) {
+    var out = rows.slice();
+    function cmpDate(a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0))); }
+    if (state.sort === "date_asc") {
+      out.sort(cmpDate);
+    } else if (state.sort === "conf_desc") {
+      out.sort(function (a, b) { return (b.confidence_pct - a.confidence_pct) || -cmpDate(a, b); });
+    } else if (state.sort === "conf_asc") {
+      out.sort(function (a, b) { return (a.confidence_pct - b.confidence_pct) || -cmpDate(a, b); });
+    } else {
+      out.sort(function (a, b) { return -cmpDate(a, b); });
+    }
+    return out;
+  }
   function pad2(n) { return n < 10 ? "0" + n : String(n); }
   function isValidDate(s) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -667,19 +795,42 @@ REPORT_JS = r"""(function () {
         }).join("")
       : "<p class='note'>적중하지 못한 결정이 없습니다.</p>";
 
-    // audit log rows (필터 + 사용자 기록 표시 + 삭제 버튼)
+    // v0.6 편향 태그 필터 칩 (클릭한 태그만, 다시 클릭하면 전체)
+    var bcounts = {};
+    BIAS_TAGS.forEach(function (t) { bcounts[t[0]] = 0; });
+    decisions.forEach(function (d) { biasTags(d).forEach(function (t) { bcounts[t] += 1; }); });
+    var biasHtml = '<span class="tb-label">편향 태그</span>' +
+      '<button type="button" class="filter-btn' + (state.bias === "all" ? " active" : "") + '" data-group="bias" data-value="all" data-bias="all" aria-pressed="' + (state.bias === "all") + '">전체</button>';
+    BIAS_TAGS.forEach(function (t) {
+      biasHtml += '<button type="button" class="filter-btn' + (state.bias === t[0] ? " active" : "") + '" data-group="bias" data-value="' + t[0] + '" data-bias="' + t[0] + '" aria-pressed="' + (state.bias === t[0]) + '">' + esc(t[1]) + " (" + bcounts[t[0]] + ")</button>";
+    });
+    $("biasFilters").innerHTML = biasHtml;
+
+    // audit log rows (필터 + 정렬 + 사용자 기록 표시 + 1회성 삭제 확인 버튼)
     var q = state.q.trim().toLowerCase();
     var shown = 0;
-    var rowsHtml = decisions.map(function (d) {
+    var rowsHtml = sortedDecisions(decisions).map(function (d) {
+      var tags = biasTags(d);
       var okCat = state.cat === "all" || d.category === state.cat;
       var okSt = state.status === "all" || d.outcome_status === state.status;
-      var text = (d.id + " " + d.hypothesis + " " + (d.actual_result || "")).toLowerCase();
+      var okBias = state.bias === "all" || tags.indexOf(state.bias) !== -1;
+      var text = (d.id + " " + d.hypothesis + " " + (d.actual_result || "") + " " +
+        tags.map(function (t) { return BIAS_LABEL[t]; }).join(" ")).toLowerCase();
       var okQ = !q || text.indexOf(q) !== -1;
-      var show = okCat && okSt && okQ;
+      var show = okCat && okSt && okBias && okQ;
       if (show) shown++;
       var isUser = !!d._user;
-      var del = isUser ? "<button type='button' class='row-del' data-id='" + esc(d.id) + "' title='내 기록 삭제'>삭제</button>" : "—";
-      return "<tr data-cat='" + esc(d.category) + "' data-status='" + esc(d.outcome_status) + "'" + (show ? "" : " style='display:none'") + ">" +
+      var del = "—";
+      if (isUser) {
+        if (state.pendingConfirmId === d.id) {
+          del = "<button type='button' class='row-del confirm' data-id='" + esc(d.id) + "'>정말 삭제?</button>" +
+            "<button type='button' class='row-del-cancel' data-id='" + esc(d.id) + "'>취소</button>";
+        } else {
+          del = "<button type='button' class='row-del' data-id='" + esc(d.id) + "' title='내 기록 삭제'>삭제</button>";
+        }
+      }
+      var tagBadges = tags.map(function (t) { return "<span class='bias-tag " + t + "'>" + esc(BIAS_LABEL[t]) + "</span>"; }).join(" ");
+      return "<tr data-cat='" + esc(d.category) + "' data-status='" + esc(d.outcome_status) + "' data-bias='" + esc(tags.join(" ")) + "'" + (show ? "" : " style='display:none'") + ">" +
         "<td class='nowrap'><strong>" + esc(d.id) + "</strong>" + (isUser ? " <span class='pill user'>내 기록</span>" : "") + "</td>" +
         "<td class='nowrap'>" + esc(d.date) + "</td>" +
         "<td class='nowrap'>" + esc(CATEGORY_LABEL[d.category] || d.category) + "</td>" +
@@ -689,16 +840,33 @@ REPORT_JS = r"""(function () {
         "<td>" + esc(d.actual_result || "—") + "</td>" +
         "<td class='amount'>" + d.opportunity_cost.toLocaleString("ko-KR") + "원</td>" +
         "<td class='nowrap'>" + esc(d.review_date) + "</td>" +
+        "<td>" + (tagBadges || "—") + "</td>" +
         "<td class='nowrap'>" + del + "</td></tr>";
     }).join("");
-    $("logBody").innerHTML = rowsHtml;
+    $("logBody").innerHTML = shown ? rowsHtml
+      : "<tr class='empty-row'><td colspan='11'>조건에 맞는 결정이 없습니다 — 필터·검색을 바꾸거나 <button type='button' class='link-btn' id='clearFiltersBtn'>필터 초기화</button> 를 눌러 주세요.</td></tr>";
     $("logCount").textContent = shown + " / " + decisions.length + "건 표시";
     $("userCount").textContent = state.user.length + "건";
+
+    // 정렬 select · 되돌리기 바
+    var sortSel = $("logSort");
+    if (sortSel) sortSel.value = state.sort;
+    var undoBar = $("undoBar");
+    if (undoBar) {
+      if (state.lastDeleted) {
+        undoBar.hidden = false;
+        var utext = $("undoText");
+        if (utext) utext.textContent = "삭제됨: " + state.lastDeleted.entry.id + " — 되돌리기할 수 있습니다.";
+      } else {
+        undoBar.hidden = true;
+      }
+    }
 
     // 필터 버튼 active 상태
     document.querySelectorAll(".filter-btn").forEach(function (b) {
       var g = b.getAttribute("data-group"), v = b.getAttribute("data-value");
-      b.classList.toggle("active", (g === "cat" && v === state.cat) || (g === "status" && v === state.status));
+      b.classList.toggle("active", (g === "cat" && v === state.cat) || (g === "status" && v === state.status) ||
+        (g === "bias" && v === state.bias));
     });
   }
 
@@ -866,6 +1034,9 @@ REPORT_JS = r"""(function () {
     state.cat = "all";
     state.status = "all";
     state.q = "";
+    state.bias = "all";
+    state.pendingConfirmId = null;
+    state.lastDeleted = null;
     if ($("logSearch")) $("logSearch").value = "";
     try { window.localStorage.removeItem(STORAGE_KEY); } catch (err) { storageOk = false; }
     render();
@@ -896,13 +1067,60 @@ REPORT_JS = r"""(function () {
     render();
   });
   $("logBody").addEventListener("click", function (ev) {
+    var clearBtn = ev.target.closest ? ev.target.closest("button#clearFiltersBtn") : null;
+    if (clearBtn) {
+      state.cat = "all"; state.status = "all"; state.q = ""; state.bias = "all";
+      if ($("logSearch")) $("logSearch").value = "";
+      render();
+      return;
+    }
+    var cancelBtn = ev.target.closest ? ev.target.closest("button.row-del-cancel") : null;
+    if (cancelBtn) { state.pendingConfirmId = null; render(); return; }
     var btn = ev.target.closest ? ev.target.closest("button.row-del") : null;
     if (!btn) return;
     var id = btn.getAttribute("data-id");
-    state.user = state.user.filter(function (d) { return d.id !== id; });
+    if (state.pendingConfirmId !== id) { state.pendingConfirmId = id; render(); return; }
+    var idx = -1;
+    for (var i = 0; i < state.user.length; i++) if (state.user[i].id === id) { idx = i; break; }
+    if (idx === -1) { state.pendingConfirmId = null; render(); return; }
+    var entry = state.user[idx];
+    state.user.splice(idx, 1);
+    state.pendingConfirmId = null;
+    state.lastDeleted = { entry: entry, index: idx };
     saveUser();
     render();
-    setMsg("삭제됨: " + id, "");
+    setMsg("삭제됨: " + id + " — 아래 ‘되돌리기’ 버튼으로 복구할 수 있습니다.", "");
+  });
+
+  // ---------- v0.6 되돌리기(Undo) · 편향 태그 필터 · 정렬 ----------
+  var undoBtn = $("undoBtn");
+  if (undoBtn) undoBtn.addEventListener("click", function () {
+    if (!state.lastDeleted) return;
+    var pos = Math.max(0, Math.min(state.lastDeleted.index, state.user.length));
+    state.user.splice(pos, 0, state.lastDeleted.entry);
+    var id = state.lastDeleted.entry.id;
+    state.lastDeleted = null;
+    saveUser();
+    render();
+    setMsg("되돌렸습니다: " + id + " — 다시 내 기록에 복원했습니다.", "ok");
+  });
+  var undoDismiss = $("undoDismiss");
+  if (undoDismiss) undoDismiss.addEventListener("click", function () {
+    state.lastDeleted = null;
+    render();
+  });
+  var biasFiltersEl = $("biasFilters");
+  if (biasFiltersEl) biasFiltersEl.addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest(".filter-btn") : null;
+    if (!btn) return;
+    var val = btn.getAttribute("data-bias") || "all";
+    state.bias = (val !== "all" && state.bias === val) ? "all" : val;
+    render();
+  });
+  var logSortEl = $("logSort");
+  if (logSortEl) logSortEl.addEventListener("change", function () {
+    state.sort = logSortEl.value || "date_desc";
+    render();
   });
 
   // ---------- 초기화 ----------
@@ -1071,8 +1289,10 @@ def render_html(decisions: list[dict], a: dict) -> str:
     # audit log table
     log_rows = []
     for d in decisions:
+        tags = bias_tags(d, a["as_of"])
+        badges = " ".join(f"<span class='bias-tag {t}'>{esc(BIAS_LABEL[t])}</span>" for t in tags) or "—"
         log_rows.append(
-            f"<tr data-cat='{esc(d['category'])}' data-status='{esc(d['outcome_status'])}'>"
+            f"<tr data-cat='{esc(d['category'])}' data-status='{esc(d['outcome_status'])}' data-bias='{esc(' '.join(tags))}'>"
             f"<td class='nowrap'><strong>{esc(d['id'])}</strong></td>"
             f"<td class='nowrap'>{esc(d['date'])}</td>"
             f"<td class='nowrap'>{esc(CATEGORY_LABEL.get(d['category'], d['category']))}</td>"
@@ -1082,9 +1302,20 @@ def render_html(decisions: list[dict], a: dict) -> str:
             f"<td>{esc(d['actual_result'] or '—')}</td>"
             f"<td class='amount'>{d['opportunity_cost']:,}원</td>"
             f"<td class='nowrap'>{esc(d['review_date'])}</td>"
+            f"<td>{badges}</td>"
             "<td class='nowrap'>—</td>"
             "</tr>"
         )
+
+    bcounts = bias_counts(decisions, a["as_of"])
+    bias_buttons = (
+        "<span class='tb-label'>편향 태그</span>"
+        "<button type='button' class='filter-btn active' data-group='bias' data-value='all' data-bias='all' aria-pressed='true'>전체</button>"
+        + "".join(
+            f"<button type='button' class='filter-btn' data-group='bias' data-value='{k}' data-bias='{k}' aria-pressed='false'>{esc(label)} ({bcounts[k]})</button>"
+            for k, label in BIAS_TAGS
+        )
+    )
 
     cat_buttons = "".join(
         f"<button type='button' class='filter-btn{' active' if c['key'] == 'all' else ''}' "
@@ -1132,7 +1363,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
 <body>
 <header class="top">
   <div class="wrap">
-    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.5</p>
+    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.6</p>
     <h1>의사결정 감사로그 · 인지편향 리포트 <span class="tag">샘플 데이터</span></h1>
     <p class="sub">기준일 {esc(a['as_of'].isoformat())} · 결정 {a['n_total']}건 (평가 완료 {a['n_scored']} · 대기 {a['n_pending']}) · 합성(synthetic) 의사결정 기록</p>
   </div>
@@ -1195,14 +1426,26 @@ def render_html(decisions: list[dict], a: dict) -> str:
     <h2>의사결정 감사로그 (Audit Log)</h2>
     <div class="controls">
       <div class="filter-group" id="filterButtons">{cat_buttons}<span style="width:8px"></span>{status_buttons}</div>
-      <input id="logSearch" class="search" type="search" placeholder="가설·결과·ID 검색…" aria-label="의사결정 검색">
+      <input id="logSearch" class="search" type="search" placeholder="가설·결과·ID·태그 검색…" aria-label="의사결정 검색">
+      <select id="logSort" class="sort-select" aria-label="의사결정 목록 정렬">
+        <option value="date_desc">최신순</option>
+        <option value="date_asc">오래된순</option>
+        <option value="conf_desc">확신도 높은순</option>
+        <option value="conf_asc">확신도 낮은순</option>
+      </select>
       <span id="logCount" class="count"></span>
+    </div>
+    <div class="filter-group bias-group" id="biasFilters" role="group" aria-label="편향 태그 필터">{bias_buttons}</div>
+    <div class="undo-bar" id="undoBar" role="status" aria-live="polite" hidden>
+      <span id="undoText"></span>
+      <button type="button" class="btn" id="undoBtn">되돌리기</button>
+      <button type="button" class="btn ghost" id="undoDismiss">닫기</button>
     </div>
     <div class="table-wrap">
       <table id="logTable">
         <thead><tr>
           <th>ID</th><th>날짜</th><th>분야</th><th>가설(Hypothesis)</th><th class="amount">확신도</th>
-          <th>결과</th><th>실제 결과</th><th class="amount">기회비용</th><th>검토일</th><th>관리</th>
+          <th>결과</th><th>실제 결과</th><th class="amount">기회비용</th><th>검토일</th><th>편향 태그</th><th>관리</th>
         </tr></thead>
         <tbody id="logBody">{''.join(log_rows)}</tbody>
       </table>
@@ -1210,7 +1453,7 @@ def render_html(decisions: list[dict], a: dict) -> str:
   </section>
   {related_demos_nav("cognitive-ledger")}
   <footer>
-    <p>이 리포트는 <code>scripts/audit_decisions.py</code> 가 <code>data/sample_decisions.jsonl</code> 로부터 자동 생성했습니다(표준 라이브러리만 사용, 외부 요청 없음). 데이터는 합성 샘플입니다. 투자·법률 조언이 아닙니다.</p>
+    <p>이 리포트는 <code>scripts/audit_decisions.py</code> 가 <code>data/sample_decisions.jsonl</code> 로부터 자동 생성했습니다(표준 라이브러리만 사용, 외부 요청 없음). 데이터는 합성 샘플입니다. 투자·법률 조언이 아닙니다. <strong>편향 태그</strong>는 확신도·결과·기회비용에서 자동으로 붙는 필터용 라벨이며, <strong>내 기록 삭제</strong>는 한 번 더 확인한 뒤 되돌리기(Undo)로 복구할 수 있습니다.</p>
   </footer>
 </main>
 <script id="initialDecisions" type="application/json">{payload}</script>

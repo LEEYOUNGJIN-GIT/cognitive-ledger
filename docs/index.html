@@ -70,6 +70,22 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
 .form-msg.ok{color:#067647;font-weight:600}
 .form-msg.err{color:#b42318;font-weight:600}
 .row-del{border:1px solid #fecdca;background:#fff;color:#b42318;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer}
+.row-del.confirm{background:#b42318;color:#fff;border-color:#b42318}
+.row-del-cancel{border:1px solid #d0d5dd;background:#fff;color:#344054;border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:600;cursor:pointer;margin-left:4px}
+.bias-tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#eef2f7;color:#475467;margin:1px 2px 1px 0;white-space:nowrap}
+.bias-tag.overconfident{background:#fdecea;color:#b42318}
+.bias-tag.underconfident{background:#eef2ff;color:#3538cd}
+.bias-tag.costly{background:#fef4e6;color:#b54708}
+.bias-tag.overdue{background:#fdecea;color:#b42318}
+.bias-tag.highconf{background:#e7f6ee;color:#067647}
+.empty-row td{text-align:center!important;padding:22px 10px;color:#667085;font-size:13px}
+.link-btn{border:none;background:none;color:#0d9488;font-weight:700;cursor:pointer;text-decoration:underline;font-size:13px;padding:0}
+.undo-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid #99f6e4;background:#f0fdfa;border-radius:10px;font-size:12.5px;color:#134e4a}
+.undo-bar[hidden]{display:none}
+.undo-bar .btn{padding:5px 10px;font-size:12px}
+.sort-select{padding:7px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:13px;background:#fff;color:#101828;font-family:inherit}
+.bias-group{margin:0 0 12px}
+.tb-label{font-size:12px;font-weight:700;color:#667085;margin-right:4px}
 .pill.user{background:#ccfbf1;color:#0f766e;margin-left:4px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .related-demos{margin:4px 0 0;padding:14px 16px;border:1px solid #e4e7ec;border-radius:14px;background:#fff}
@@ -87,9 +103,9 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
 <body>
 <header class="top">
   <div class="wrap">
-    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.5</p>
+    <p class="eyebrow">Cognitive Ledger — Decision Audit Trail · v0.6</p>
     <h1>의사결정 감사로그 · 인지편향 리포트 <span class="tag">샘플 데이터</span></h1>
-    <p class="sub">기준일 2026-12-23 · 결정 15건 (평가 완료 13 · 대기 2) · 합성(synthetic) 의사결정 기록</p>
+    <p class="sub">기준일 2026-12-24 · 결정 15건 (평가 완료 13 · 대기 2) · 합성(synthetic) 의사결정 기록</p>
   </div>
 </header>
 <main class="wrap">
@@ -150,7 +166,7 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
   </section>
   <section class="panel">
     <h2>놓친 기회비용 리뷰 (Missed Opportunity-Cost Review)</h2>
-    <div id="overdueBox"><div class='alert-box'><strong>⚠ 검토 기한이 지난 미평가 결정</strong><ul style='margin:6px 0 0;padding-left:18px'><li><strong>CL-2026-014</strong> — 검토일 2026-12-05 (기준일 2026-12-23) · 새 언어 학습을 하루 1시간씩 90일 하면 기초 회화가 된다</li></ul></div></div>
+    <div id="overdueBox"><div class='alert-box'><strong>⚠ 검토 기한이 지난 미평가 결정</strong><ul style='margin:6px 0 0;padding-left:18px'><li><strong>CL-2026-014</strong> — 검토일 2026-12-05 (기준일 2026-12-24) · 새 언어 학습을 하루 1시간씩 90일 하면 기초 회화가 된다</li></ul></div></div>
     <div id="missedList"><div class='miss-card'><div class='head'><span><strong>CL-2026-004</strong> · 2026-03-10 · 투자 · 확신 65%</span><span class='pill miss'>빗나감</span></div><div class='hyp'>금리 인하 기대가 꺾이면 성장주 비중을 줄이는 게 맞다</div><div class='res'>실제 결과: 금리 기대가 유지되며 성장주 +12% — 축소가 손해</div><div class='head' style='margin-top:6px'><span>검토일 2026-06-10</span><span>기회비용 <span class='cost'>700,000원</span></span></div></div><div class='miss-card'><div class='head'><span><strong>CL-2026-013</strong> · 2026-08-20 · 사업 · 확신 72%</span><span class='pill partial'>부분 적중</span></div><div class='hyp'>공공데이터 기반 대시보드 수주는 3개월 안에 첫 계약이 나온다</div><div class='res'>실제 결과: 긍정 응답 1건, 계약 조건 협의 중</div><div class='head' style='margin-top:6px'><span>검토일 2026-11-20</span><span>기회비용 <span class='cost'>600,000원</span></span></div></div><div class='miss-card'><div class='head'><span><strong>CL-2026-012</strong> · 2026-08-01 · 투자 · 확신 62%</span><span class='pill miss'>빗나감</span></div><div class='hyp'>환율 1,450원 돌파 시 달러 자산을 줄여야 한다</div><div class='res'>실제 결과: 환율 유지 및 추가 상승 — 축소 후 재진입 비용 발생</div><div class='head' style='margin-top:6px'><span>검토일 2026-11-01</span><span>기회비용 <span class='cost'>500,000원</span></span></div></div><div class='miss-card'><div class='head'><span><strong>CL-2026-009</strong> · 2026-06-02 · 사업 · 확신 45%</span><span class='pill miss'>빗나감</span></div><div class='hyp'>전자책 가격을 2배로 올려도 판매량은 절반 이상 유지된다</div><div class='res'>실제 결과: 판매량이 1/3로 줄어 매출 감소</div><div class='head' style='margin-top:6px'><span>검토일 2026-09-02</span><span>기회비용 <span class='cost'>350,000원</span></span></div></div><div class='miss-card'><div class='head'><span><strong>CL-2026-002</strong> · 2026-02-03 · 사업 · 확신 58%</span><span class='pill partial'>부분 적중</span></div><div class='hyp'>주간 KPI 대시보드 템플릿을 무료 공개하면 유료 수주 문의가 생긴다</div><div class='res'>실제 결과: 문의 2건, 계약 0건 — 트래픽은 있었으나 전환 없음</div><div class='head' style='margin-top:6px'><span>검토일 2026-05-03</span><span>기회비용 <span class='cost'>300,000원</span></span></div></div><div class='miss-card'><div class='head'><span><strong>CL-2026-005</strong> · 2026-03-28 · 커리어 · 확신 55%</span><span class='pill miss'>빗나감</span></div><div class='hyp'>사내 데이터 자동화 교육을 먼저 맡으면 연말 평가에 유리하다</div><div class='res'>실제 결과: 교육은 성공했지만 평가에 반영되지 않음</div><div class='head' style='margin-top:6px'><span>검토일 2026-11-28</span><span>기회비용 <span class='cost'>250,000원</span></span></div></div><div class='miss-card'><div class='head'><span><strong>CL-2026-008</strong> · 2026-05-18 · 투자 · 확신 60%</span><span class='pill partial'>부분 적중</span></div><div class='hyp'>배당주 비중 20% 확대는 현금흐름을 안정시킨다</div><div class='res'>실제 결과: 변동성은 줄었으나 기회수익 일부 포기</div><div class='head' style='margin-top:6px'><span>검토일 2026-11-18</span><span>기회비용 <span class='cost'>200,000원</span></span></div></div><div class='miss-card'><div class='head'><span><strong>CL-2026-007</strong> · 2026-05-01 · 학습 · 확신 85%</span><span class='pill miss'>빗나감</span></div><div class='hyp'>영어 회화는 매일 10분 통화만으로 3개월 안에 유창해진다</div><div class='res'>실제 결과: 자신감은 늘었으나 유창성은 아직 — 과신</div><div class='head' style='margin-top:6px'><span>검토일 2026-08-01</span><span>기회비용 <span class='cost'>120,000원</span></span></div></div></div>
     <p class="note">적중하지 못한(빗나감·부분 적중) 결정을 기회비용 내림차순으로 정리했습니다. 다음 의사결정 전에 “무엇이 빗나갔는지”를 확인하는 용도입니다.</p>
   </section>
@@ -158,16 +174,28 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
     <h2>의사결정 감사로그 (Audit Log)</h2>
     <div class="controls">
       <div class="filter-group" id="filterButtons"><button type='button' class='filter-btn active' data-group='cat' data-value='all'>전체 분야</button><button type='button' class='filter-btn' data-group='cat' data-value='investment'>투자</button><button type='button' class='filter-btn' data-group='cat' data-value='business'>사업</button><button type='button' class='filter-btn' data-group='cat' data-value='career'>커리어</button><button type='button' class='filter-btn' data-group='cat' data-value='learning'>학습</button><span style="width:8px"></span><button type='button' class='filter-btn active' data-group='status' data-value='all'>전체 결과</button><button type='button' class='filter-btn' data-group='status' data-value='hit'>적중</button><button type='button' class='filter-btn' data-group='status' data-value='partial'>부분 적중</button><button type='button' class='filter-btn' data-group='status' data-value='miss'>빗나감</button><button type='button' class='filter-btn' data-group='status' data-value='pending'>평가 대기</button></div>
-      <input id="logSearch" class="search" type="search" placeholder="가설·결과·ID 검색…" aria-label="의사결정 검색">
+      <input id="logSearch" class="search" type="search" placeholder="가설·결과·ID·태그 검색…" aria-label="의사결정 검색">
+      <select id="logSort" class="sort-select" aria-label="의사결정 목록 정렬">
+        <option value="date_desc">최신순</option>
+        <option value="date_asc">오래된순</option>
+        <option value="conf_desc">확신도 높은순</option>
+        <option value="conf_asc">확신도 낮은순</option>
+      </select>
       <span id="logCount" class="count"></span>
+    </div>
+    <div class="filter-group bias-group" id="biasFilters" role="group" aria-label="편향 태그 필터"><span class='tb-label'>편향 태그</span><button type='button' class='filter-btn active' data-group='bias' data-value='all' data-bias='all' aria-pressed='true'>전체</button><button type='button' class='filter-btn' data-group='bias' data-value='overconfident' data-bias='overconfident' aria-pressed='false'>과신 (2)</button><button type='button' class='filter-btn' data-group='bias' data-value='underconfident' data-bias='underconfident' aria-pressed='false'>과소확신 (1)</button><button type='button' class='filter-btn' data-group='bias' data-value='costly' data-bias='costly' aria-pressed='false'>놓친 기회비용 (8)</button><button type='button' class='filter-btn' data-group='bias' data-value='overdue' data-bias='overdue' aria-pressed='false'>검토 지연 (1)</button><button type='button' class='filter-btn' data-group='bias' data-value='highconf' data-bias='highconf' aria-pressed='false'>고확신 (2)</button></div>
+    <div class="undo-bar" id="undoBar" role="status" aria-live="polite" hidden>
+      <span id="undoText"></span>
+      <button type="button" class="btn" id="undoBtn">되돌리기</button>
+      <button type="button" class="btn ghost" id="undoDismiss">닫기</button>
     </div>
     <div class="table-wrap">
       <table id="logTable">
         <thead><tr>
           <th>ID</th><th>날짜</th><th>분야</th><th>가설(Hypothesis)</th><th class="amount">확신도</th>
-          <th>결과</th><th>실제 결과</th><th class="amount">기회비용</th><th>검토일</th><th>관리</th>
+          <th>결과</th><th>실제 결과</th><th class="amount">기회비용</th><th>검토일</th><th>편향 태그</th><th>관리</th>
         </tr></thead>
-        <tbody id="logBody"><tr data-cat='investment' data-status='hit'><td class='nowrap'><strong>CL-2026-001</strong></td><td class='nowrap'>2026-01-15</td><td class='nowrap'>투자</td><td>변동성이 커질 때 지수 ETF 분할매수 유지가 현금 대기보다 유리하다</td><td class='amount'>72%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>6개월 후 지수 +9.4%, 분할매수 수익률 +6.1%</td><td class='amount'>450,000원</td><td class='nowrap'>2026-07-15</td><td class='nowrap'>—</td></tr><tr data-cat='business' data-status='partial'><td class='nowrap'><strong>CL-2026-002</strong></td><td class='nowrap'>2026-02-03</td><td class='nowrap'>사업</td><td>주간 KPI 대시보드 템플릿을 무료 공개하면 유료 수주 문의가 생긴다</td><td class='amount'>58%</td><td class='nowrap'><span class='pill partial'>부분 적중</span></td><td>문의 2건, 계약 0건 — 트래픽은 있었으나 전환 없음</td><td class='amount'>300,000원</td><td class='nowrap'>2026-05-03</td><td class='nowrap'>—</td></tr><tr data-cat='learning' data-status='hit'><td class='nowrap'><strong>CL-2026-003</strong></td><td class='nowrap'>2026-02-20</td><td class='nowrap'>학습</td><td>매일 30분씩 3개월이면 자격시험 초반 범위를 1회독 완료한다</td><td class='amount'>80%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>12주 동안 82% 범위 1회독 완료</td><td class='amount'>0원</td><td class='nowrap'>2026-05-20</td><td class='nowrap'>—</td></tr><tr data-cat='investment' data-status='miss'><td class='nowrap'><strong>CL-2026-004</strong></td><td class='nowrap'>2026-03-10</td><td class='nowrap'>투자</td><td>금리 인하 기대가 꺾이면 성장주 비중을 줄이는 게 맞다</td><td class='amount'>65%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>금리 기대가 유지되며 성장주 +12% — 축소가 손해</td><td class='amount'>700,000원</td><td class='nowrap'>2026-06-10</td><td class='nowrap'>—</td></tr><tr data-cat='career' data-status='miss'><td class='nowrap'><strong>CL-2026-005</strong></td><td class='nowrap'>2026-03-28</td><td class='nowrap'>커리어</td><td>사내 데이터 자동화 교육을 먼저 맡으면 연말 평가에 유리하다</td><td class='amount'>55%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>교육은 성공했지만 평가에 반영되지 않음</td><td class='amount'>250,000원</td><td class='nowrap'>2026-11-28</td><td class='nowrap'>—</td></tr><tr data-cat='business' data-status='hit'><td class='nowrap'><strong>CL-2026-006</strong></td><td class='nowrap'>2026-04-12</td><td class='nowrap'>사업</td><td>지역 공공 입찰 필터를 자동화하면 월 1건 이상 후보가 나온다</td><td class='amount'>70%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>2개월간 관련 후보 4건, 제안 1건 진행</td><td class='amount'>400,000원</td><td class='nowrap'>2026-07-12</td><td class='nowrap'>—</td></tr><tr data-cat='learning' data-status='miss'><td class='nowrap'><strong>CL-2026-007</strong></td><td class='nowrap'>2026-05-01</td><td class='nowrap'>학습</td><td>영어 회화는 매일 10분 통화만으로 3개월 안에 유창해진다</td><td class='amount'>85%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>자신감은 늘었으나 유창성은 아직 — 과신</td><td class='amount'>120,000원</td><td class='nowrap'>2026-08-01</td><td class='nowrap'>—</td></tr><tr data-cat='investment' data-status='partial'><td class='nowrap'><strong>CL-2026-008</strong></td><td class='nowrap'>2026-05-18</td><td class='nowrap'>투자</td><td>배당주 비중 20% 확대는 현금흐름을 안정시킨다</td><td class='amount'>60%</td><td class='nowrap'><span class='pill partial'>부분 적중</span></td><td>변동성은 줄었으나 기회수익 일부 포기</td><td class='amount'>200,000원</td><td class='nowrap'>2026-11-18</td><td class='nowrap'>—</td></tr><tr data-cat='business' data-status='miss'><td class='nowrap'><strong>CL-2026-009</strong></td><td class='nowrap'>2026-06-02</td><td class='nowrap'>사업</td><td>전자책 가격을 2배로 올려도 판매량은 절반 이상 유지된다</td><td class='amount'>45%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>판매량이 1/3로 줄어 매출 감소</td><td class='amount'>350,000원</td><td class='nowrap'>2026-09-02</td><td class='nowrap'>—</td></tr><tr data-cat='career' data-status='pending'><td class='nowrap'><strong>CL-2026-010</strong></td><td class='nowrap'>2026-06-25</td><td class='nowrap'>커리어</td><td>자격증 취득 후 이직하면 연봉 15% 이상 상승한다</td><td class='amount'>68%</td><td class='nowrap'><span class='pill pending'>평가 대기</span></td><td>—</td><td class='amount'>1,500,000원</td><td class='nowrap'>2027-03-25</td><td class='nowrap'>—</td></tr><tr data-cat='learning' data-status='hit'><td class='nowrap'><strong>CL-2026-011</strong></td><td class='nowrap'>2026-07-08</td><td class='nowrap'>학습</td><td>주 3회 카드뉴스 제작을 8주 유지할 수 있다</td><td class='amount'>90%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>8주 중 22회 발행 (목표 24회의 92%)</td><td class='amount'>100,000원</td><td class='nowrap'>2026-09-08</td><td class='nowrap'>—</td></tr><tr data-cat='investment' data-status='miss'><td class='nowrap'><strong>CL-2026-012</strong></td><td class='nowrap'>2026-08-01</td><td class='nowrap'>투자</td><td>환율 1,450원 돌파 시 달러 자산을 줄여야 한다</td><td class='amount'>62%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>환율 유지 및 추가 상승 — 축소 후 재진입 비용 발생</td><td class='amount'>500,000원</td><td class='nowrap'>2026-11-01</td><td class='nowrap'>—</td></tr><tr data-cat='business' data-status='partial'><td class='nowrap'><strong>CL-2026-013</strong></td><td class='nowrap'>2026-08-20</td><td class='nowrap'>사업</td><td>공공데이터 기반 대시보드 수주는 3개월 안에 첫 계약이 나온다</td><td class='amount'>72%</td><td class='nowrap'><span class='pill partial'>부분 적중</span></td><td>긍정 응답 1건, 계약 조건 협의 중</td><td class='amount'>600,000원</td><td class='nowrap'>2026-11-20</td><td class='nowrap'>—</td></tr><tr data-cat='learning' data-status='pending'><td class='nowrap'><strong>CL-2026-014</strong></td><td class='nowrap'>2026-09-05</td><td class='nowrap'>학습</td><td>새 언어 학습을 하루 1시간씩 90일 하면 기초 회화가 된다</td><td class='amount'>75%</td><td class='nowrap'><span class='pill pending'>평가 대기</span></td><td>—</td><td class='amount'>180,000원</td><td class='nowrap'>2026-12-05</td><td class='nowrap'>—</td></tr><tr data-cat='career' data-status='hit'><td class='nowrap'><strong>CL-2026-015</strong></td><td class='nowrap'>2026-09-20</td><td class='nowrap'>커리어</td><td>사내 발표 3회가 외부 강의 기회로 이어진다</td><td class='amount'>50%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>외부 강의 제안 1건 수락</td><td class='amount'>150,000원</td><td class='nowrap'>2026-12-20</td><td class='nowrap'>—</td></tr></tbody>
+        <tbody id="logBody"><tr data-cat='investment' data-status='hit' data-bias=''><td class='nowrap'><strong>CL-2026-001</strong></td><td class='nowrap'>2026-01-15</td><td class='nowrap'>투자</td><td>변동성이 커질 때 지수 ETF 분할매수 유지가 현금 대기보다 유리하다</td><td class='amount'>72%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>6개월 후 지수 +9.4%, 분할매수 수익률 +6.1%</td><td class='amount'>450,000원</td><td class='nowrap'>2026-07-15</td><td>—</td><td class='nowrap'>—</td></tr><tr data-cat='business' data-status='partial' data-bias='costly'><td class='nowrap'><strong>CL-2026-002</strong></td><td class='nowrap'>2026-02-03</td><td class='nowrap'>사업</td><td>주간 KPI 대시보드 템플릿을 무료 공개하면 유료 수주 문의가 생긴다</td><td class='amount'>58%</td><td class='nowrap'><span class='pill partial'>부분 적중</span></td><td>문의 2건, 계약 0건 — 트래픽은 있었으나 전환 없음</td><td class='amount'>300,000원</td><td class='nowrap'>2026-05-03</td><td><span class='bias-tag costly'>놓친 기회비용</span></td><td class='nowrap'>—</td></tr><tr data-cat='learning' data-status='hit' data-bias=''><td class='nowrap'><strong>CL-2026-003</strong></td><td class='nowrap'>2026-02-20</td><td class='nowrap'>학습</td><td>매일 30분씩 3개월이면 자격시험 초반 범위를 1회독 완료한다</td><td class='amount'>80%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>12주 동안 82% 범위 1회독 완료</td><td class='amount'>0원</td><td class='nowrap'>2026-05-20</td><td>—</td><td class='nowrap'>—</td></tr><tr data-cat='investment' data-status='miss' data-bias='costly'><td class='nowrap'><strong>CL-2026-004</strong></td><td class='nowrap'>2026-03-10</td><td class='nowrap'>투자</td><td>금리 인하 기대가 꺾이면 성장주 비중을 줄이는 게 맞다</td><td class='amount'>65%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>금리 기대가 유지되며 성장주 +12% — 축소가 손해</td><td class='amount'>700,000원</td><td class='nowrap'>2026-06-10</td><td><span class='bias-tag costly'>놓친 기회비용</span></td><td class='nowrap'>—</td></tr><tr data-cat='career' data-status='miss' data-bias='costly'><td class='nowrap'><strong>CL-2026-005</strong></td><td class='nowrap'>2026-03-28</td><td class='nowrap'>커리어</td><td>사내 데이터 자동화 교육을 먼저 맡으면 연말 평가에 유리하다</td><td class='amount'>55%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>교육은 성공했지만 평가에 반영되지 않음</td><td class='amount'>250,000원</td><td class='nowrap'>2026-11-28</td><td><span class='bias-tag costly'>놓친 기회비용</span></td><td class='nowrap'>—</td></tr><tr data-cat='business' data-status='hit' data-bias=''><td class='nowrap'><strong>CL-2026-006</strong></td><td class='nowrap'>2026-04-12</td><td class='nowrap'>사업</td><td>지역 공공 입찰 필터를 자동화하면 월 1건 이상 후보가 나온다</td><td class='amount'>70%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>2개월간 관련 후보 4건, 제안 1건 진행</td><td class='amount'>400,000원</td><td class='nowrap'>2026-07-12</td><td>—</td><td class='nowrap'>—</td></tr><tr data-cat='learning' data-status='miss' data-bias='overconfident costly highconf'><td class='nowrap'><strong>CL-2026-007</strong></td><td class='nowrap'>2026-05-01</td><td class='nowrap'>학습</td><td>영어 회화는 매일 10분 통화만으로 3개월 안에 유창해진다</td><td class='amount'>85%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>자신감은 늘었으나 유창성은 아직 — 과신</td><td class='amount'>120,000원</td><td class='nowrap'>2026-08-01</td><td><span class='bias-tag overconfident'>과신</span> <span class='bias-tag costly'>놓친 기회비용</span> <span class='bias-tag highconf'>고확신</span></td><td class='nowrap'>—</td></tr><tr data-cat='investment' data-status='partial' data-bias='costly'><td class='nowrap'><strong>CL-2026-008</strong></td><td class='nowrap'>2026-05-18</td><td class='nowrap'>투자</td><td>배당주 비중 20% 확대는 현금흐름을 안정시킨다</td><td class='amount'>60%</td><td class='nowrap'><span class='pill partial'>부분 적중</span></td><td>변동성은 줄었으나 기회수익 일부 포기</td><td class='amount'>200,000원</td><td class='nowrap'>2026-11-18</td><td><span class='bias-tag costly'>놓친 기회비용</span></td><td class='nowrap'>—</td></tr><tr data-cat='business' data-status='miss' data-bias='costly'><td class='nowrap'><strong>CL-2026-009</strong></td><td class='nowrap'>2026-06-02</td><td class='nowrap'>사업</td><td>전자책 가격을 2배로 올려도 판매량은 절반 이상 유지된다</td><td class='amount'>45%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>판매량이 1/3로 줄어 매출 감소</td><td class='amount'>350,000원</td><td class='nowrap'>2026-09-02</td><td><span class='bias-tag costly'>놓친 기회비용</span></td><td class='nowrap'>—</td></tr><tr data-cat='career' data-status='pending' data-bias=''><td class='nowrap'><strong>CL-2026-010</strong></td><td class='nowrap'>2026-06-25</td><td class='nowrap'>커리어</td><td>자격증 취득 후 이직하면 연봉 15% 이상 상승한다</td><td class='amount'>68%</td><td class='nowrap'><span class='pill pending'>평가 대기</span></td><td>—</td><td class='amount'>1,500,000원</td><td class='nowrap'>2027-03-25</td><td>—</td><td class='nowrap'>—</td></tr><tr data-cat='learning' data-status='hit' data-bias='highconf'><td class='nowrap'><strong>CL-2026-011</strong></td><td class='nowrap'>2026-07-08</td><td class='nowrap'>학습</td><td>주 3회 카드뉴스 제작을 8주 유지할 수 있다</td><td class='amount'>90%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>8주 중 22회 발행 (목표 24회의 92%)</td><td class='amount'>100,000원</td><td class='nowrap'>2026-09-08</td><td><span class='bias-tag highconf'>고확신</span></td><td class='nowrap'>—</td></tr><tr data-cat='investment' data-status='miss' data-bias='costly'><td class='nowrap'><strong>CL-2026-012</strong></td><td class='nowrap'>2026-08-01</td><td class='nowrap'>투자</td><td>환율 1,450원 돌파 시 달러 자산을 줄여야 한다</td><td class='amount'>62%</td><td class='nowrap'><span class='pill miss'>빗나감</span></td><td>환율 유지 및 추가 상승 — 축소 후 재진입 비용 발생</td><td class='amount'>500,000원</td><td class='nowrap'>2026-11-01</td><td><span class='bias-tag costly'>놓친 기회비용</span></td><td class='nowrap'>—</td></tr><tr data-cat='business' data-status='partial' data-bias='overconfident costly'><td class='nowrap'><strong>CL-2026-013</strong></td><td class='nowrap'>2026-08-20</td><td class='nowrap'>사업</td><td>공공데이터 기반 대시보드 수주는 3개월 안에 첫 계약이 나온다</td><td class='amount'>72%</td><td class='nowrap'><span class='pill partial'>부분 적중</span></td><td>긍정 응답 1건, 계약 조건 협의 중</td><td class='amount'>600,000원</td><td class='nowrap'>2026-11-20</td><td><span class='bias-tag overconfident'>과신</span> <span class='bias-tag costly'>놓친 기회비용</span></td><td class='nowrap'>—</td></tr><tr data-cat='learning' data-status='pending' data-bias='overdue'><td class='nowrap'><strong>CL-2026-014</strong></td><td class='nowrap'>2026-09-05</td><td class='nowrap'>학습</td><td>새 언어 학습을 하루 1시간씩 90일 하면 기초 회화가 된다</td><td class='amount'>75%</td><td class='nowrap'><span class='pill pending'>평가 대기</span></td><td>—</td><td class='amount'>180,000원</td><td class='nowrap'>2026-12-05</td><td><span class='bias-tag overdue'>검토 지연</span></td><td class='nowrap'>—</td></tr><tr data-cat='career' data-status='hit' data-bias='underconfident'><td class='nowrap'><strong>CL-2026-015</strong></td><td class='nowrap'>2026-09-20</td><td class='nowrap'>커리어</td><td>사내 발표 3회가 외부 강의 기회로 이어진다</td><td class='amount'>50%</td><td class='nowrap'><span class='pill hit'>적중</span></td><td>외부 강의 제안 1건 수락</td><td class='amount'>150,000원</td><td class='nowrap'>2026-12-20</td><td><span class='bias-tag underconfident'>과소확신</span></td><td class='nowrap'>—</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -177,7 +205,7 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
     <ul class="rd-list"><li><a href="https://leeyoungjin-git.github.io/g2b-b2b-kpi-template/" title="주간 KPI·실적 대시보드 템플릿">G2B·B2B KPI Dashboard</a></li><li><a href="https://leeyoungjin-git.github.io/icfr-control-tester/" title="전표 이상치·SoD 내부통제 테스트">ICFR Control Tester</a></li><li><a href="https://leeyoungjin-git.github.io/cognitive-ledger/" aria-current="page" title="의사결정 감사로그·인지편향 분석">Cognitive Ledger</a></li><li><a href="https://leeyoungjin-git.github.io/personal-stress-engine/" title="금리·환율·물가 → 현금흐름 스트레스 테스트">Personal Stress Engine</a></li><li><a href="https://leeyoungjin-git.github.io/saksin-motion-diff/" title="프라이버시 우선 모션 델타 라이브러리">Sākṣin Motion Diff</a></li><li><a href="https://leeyoungjin-git.github.io/yoga-pose-check-poc/" title="온디바이스 요가 자세 각도 PoC">Yoga Pose Check PoC</a></li></ul>
   </nav>
   <footer>
-    <p>이 리포트는 <code>scripts/audit_decisions.py</code> 가 <code>data/sample_decisions.jsonl</code> 로부터 자동 생성했습니다(표준 라이브러리만 사용, 외부 요청 없음). 데이터는 합성 샘플입니다. 투자·법률 조언이 아닙니다.</p>
+    <p>이 리포트는 <code>scripts/audit_decisions.py</code> 가 <code>data/sample_decisions.jsonl</code> 로부터 자동 생성했습니다(표준 라이브러리만 사용, 외부 요청 없음). 데이터는 합성 샘플입니다. 투자·법률 조언이 아닙니다. <strong>편향 태그</strong>는 확신도·결과·기회비용에서 자동으로 붙는 필터용 라벨이며, <strong>내 기록 삭제</strong>는 한 번 더 확인한 뒤 되돌리기(Undo)로 복구할 수 있습니다.</p>
   </footer>
 </main>
 <script id="initialDecisions" type="application/json">[{"id": "CL-2026-001", "date": "2026-01-15", "category": "investment", "hypothesis": "변동성이 커질 때 지수 ETF 분할매수 유지가 현금 대기보다 유리하다", "confidence_pct": 72, "opportunity_cost": 450000, "outcome_status": "hit", "actual_result": "6개월 후 지수 +9.4%, 분할매수 수익률 +6.1%", "review_date": "2026-07-15"}, {"id": "CL-2026-002", "date": "2026-02-03", "category": "business", "hypothesis": "주간 KPI 대시보드 템플릿을 무료 공개하면 유료 수주 문의가 생긴다", "confidence_pct": 58, "opportunity_cost": 300000, "outcome_status": "partial", "actual_result": "문의 2건, 계약 0건 — 트래픽은 있었으나 전환 없음", "review_date": "2026-05-03"}, {"id": "CL-2026-003", "date": "2026-02-20", "category": "learning", "hypothesis": "매일 30분씩 3개월이면 자격시험 초반 범위를 1회독 완료한다", "confidence_pct": 80, "opportunity_cost": 0, "outcome_status": "hit", "actual_result": "12주 동안 82% 범위 1회독 완료", "review_date": "2026-05-20"}, {"id": "CL-2026-004", "date": "2026-03-10", "category": "investment", "hypothesis": "금리 인하 기대가 꺾이면 성장주 비중을 줄이는 게 맞다", "confidence_pct": 65, "opportunity_cost": 700000, "outcome_status": "miss", "actual_result": "금리 기대가 유지되며 성장주 +12% — 축소가 손해", "review_date": "2026-06-10"}, {"id": "CL-2026-005", "date": "2026-03-28", "category": "career", "hypothesis": "사내 데이터 자동화 교육을 먼저 맡으면 연말 평가에 유리하다", "confidence_pct": 55, "opportunity_cost": 250000, "outcome_status": "miss", "actual_result": "교육은 성공했지만 평가에 반영되지 않음", "review_date": "2026-11-28"}, {"id": "CL-2026-006", "date": "2026-04-12", "category": "business", "hypothesis": "지역 공공 입찰 필터를 자동화하면 월 1건 이상 후보가 나온다", "confidence_pct": 70, "opportunity_cost": 400000, "outcome_status": "hit", "actual_result": "2개월간 관련 후보 4건, 제안 1건 진행", "review_date": "2026-07-12"}, {"id": "CL-2026-007", "date": "2026-05-01", "category": "learning", "hypothesis": "영어 회화는 매일 10분 통화만으로 3개월 안에 유창해진다", "confidence_pct": 85, "opportunity_cost": 120000, "outcome_status": "miss", "actual_result": "자신감은 늘었으나 유창성은 아직 — 과신", "review_date": "2026-08-01"}, {"id": "CL-2026-008", "date": "2026-05-18", "category": "investment", "hypothesis": "배당주 비중 20% 확대는 현금흐름을 안정시킨다", "confidence_pct": 60, "opportunity_cost": 200000, "outcome_status": "partial", "actual_result": "변동성은 줄었으나 기회수익 일부 포기", "review_date": "2026-11-18"}, {"id": "CL-2026-009", "date": "2026-06-02", "category": "business", "hypothesis": "전자책 가격을 2배로 올려도 판매량은 절반 이상 유지된다", "confidence_pct": 45, "opportunity_cost": 350000, "outcome_status": "miss", "actual_result": "판매량이 1/3로 줄어 매출 감소", "review_date": "2026-09-02"}, {"id": "CL-2026-010", "date": "2026-06-25", "category": "career", "hypothesis": "자격증 취득 후 이직하면 연봉 15% 이상 상승한다", "confidence_pct": 68, "opportunity_cost": 1500000, "outcome_status": "pending", "actual_result": "", "review_date": "2027-03-25"}, {"id": "CL-2026-011", "date": "2026-07-08", "category": "learning", "hypothesis": "주 3회 카드뉴스 제작을 8주 유지할 수 있다", "confidence_pct": 90, "opportunity_cost": 100000, "outcome_status": "hit", "actual_result": "8주 중 22회 발행 (목표 24회의 92%)", "review_date": "2026-09-08"}, {"id": "CL-2026-012", "date": "2026-08-01", "category": "investment", "hypothesis": "환율 1,450원 돌파 시 달러 자산을 줄여야 한다", "confidence_pct": 62, "opportunity_cost": 500000, "outcome_status": "miss", "actual_result": "환율 유지 및 추가 상승 — 축소 후 재진입 비용 발생", "review_date": "2026-11-01"}, {"id": "CL-2026-013", "date": "2026-08-20", "category": "business", "hypothesis": "공공데이터 기반 대시보드 수주는 3개월 안에 첫 계약이 나온다", "confidence_pct": 72, "opportunity_cost": 600000, "outcome_status": "partial", "actual_result": "긍정 응답 1건, 계약 조건 협의 중", "review_date": "2026-11-20"}, {"id": "CL-2026-014", "date": "2026-09-05", "category": "learning", "hypothesis": "새 언어 학습을 하루 1시간씩 90일 하면 기초 회화가 된다", "confidence_pct": 75, "opportunity_cost": 180000, "outcome_status": "pending", "actual_result": "", "review_date": "2026-12-05"}, {"id": "CL-2026-015", "date": "2026-09-20", "category": "career", "hypothesis": "사내 발표 3회가 외부 강의 기회로 이어진다", "confidence_pct": 50, "opportunity_cost": 150000, "outcome_status": "hit", "actual_result": "외부 강의 제안 1건 수락", "review_date": "2026-12-20"}]</script>
@@ -188,11 +216,11 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
   var OUTCOME_SCORE = {hit: 1.0, partial: 0.5, miss: 0.0};
   var BUCKETS_DEF = [[0, 50, "0\u201350%"], [50, 70, "50\u201370%"], [70, 85, "70\u201385%"], [85, 101, "85\u2013100%"]];
   var CAT_ORDER = ["investment", "business", "career", "learning"];
-  var AS_OF = "2026-12-23";
+  var AS_OF = "2026-12-24";
   var STORAGE_KEY = "cognitive-ledger:user-decisions:v1";
   var baseDecisions = JSON.parse(document.getElementById("initialDecisions").textContent);
 
-  var state = { user: [], cat: "all", status: "all", q: "" };
+  var state = { user: [], cat: "all", status: "all", q: "", bias: "all", sort: "date_desc", pendingConfirmId: null, lastDeleted: null };
   var storageOk = true;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -215,6 +243,35 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
   }
   function isScored(d) { return Object.prototype.hasOwnProperty.call(OUTCOME_SCORE, d.outcome_status); }
   function gapCls(g) { return (g !== null && g > 5) ? "gap-bad" : "gap-ok"; }
+
+  // ---------- v0.6 편향/결과 태그 · 정렬 ----------
+  var BIAS_TAGS = [["overconfident", "과신"], ["underconfident", "과소확신"], ["costly", "놓친 기회비용"], ["overdue", "검토 지연"], ["highconf", "고확신"]];
+  var BIAS_LABEL = {};
+  BIAS_TAGS.forEach(function (t) { BIAS_LABEL[t[0]] = t[1]; });
+  function biasTags(d) {
+    var tags = [], status = d.outcome_status, conf = +d.confidence_pct || 0;
+    var scored = isScored(d);
+    if (scored && conf >= 70 && OUTCOME_SCORE[status] < 1.0) tags.push("overconfident");
+    if (scored && conf <= 50 && status === "hit") tags.push("underconfident");
+    if ((status === "miss" || status === "partial") && (+d.opportunity_cost || 0) > 0) tags.push("costly");
+    if (status === "pending" && d.review_date && d.review_date < AS_OF) tags.push("overdue");
+    if (conf >= 85) tags.push("highconf");
+    return tags;
+  }
+  function sortedDecisions(rows) {
+    var out = rows.slice();
+    function cmpDate(a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0))); }
+    if (state.sort === "date_asc") {
+      out.sort(cmpDate);
+    } else if (state.sort === "conf_desc") {
+      out.sort(function (a, b) { return (b.confidence_pct - a.confidence_pct) || -cmpDate(a, b); });
+    } else if (state.sort === "conf_asc") {
+      out.sort(function (a, b) { return (a.confidence_pct - b.confidence_pct) || -cmpDate(a, b); });
+    } else {
+      out.sort(function (a, b) { return -cmpDate(a, b); });
+    }
+    return out;
+  }
   function pad2(n) { return n < 10 ? "0" + n : String(n); }
   function isValidDate(s) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -435,19 +492,42 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
         }).join("")
       : "<p class='note'>적중하지 못한 결정이 없습니다.</p>";
 
-    // audit log rows (필터 + 사용자 기록 표시 + 삭제 버튼)
+    // v0.6 편향 태그 필터 칩 (클릭한 태그만, 다시 클릭하면 전체)
+    var bcounts = {};
+    BIAS_TAGS.forEach(function (t) { bcounts[t[0]] = 0; });
+    decisions.forEach(function (d) { biasTags(d).forEach(function (t) { bcounts[t] += 1; }); });
+    var biasHtml = '<span class="tb-label">편향 태그</span>' +
+      '<button type="button" class="filter-btn' + (state.bias === "all" ? " active" : "") + '" data-group="bias" data-value="all" data-bias="all" aria-pressed="' + (state.bias === "all") + '">전체</button>';
+    BIAS_TAGS.forEach(function (t) {
+      biasHtml += '<button type="button" class="filter-btn' + (state.bias === t[0] ? " active" : "") + '" data-group="bias" data-value="' + t[0] + '" data-bias="' + t[0] + '" aria-pressed="' + (state.bias === t[0]) + '">' + esc(t[1]) + " (" + bcounts[t[0]] + ")</button>";
+    });
+    $("biasFilters").innerHTML = biasHtml;
+
+    // audit log rows (필터 + 정렬 + 사용자 기록 표시 + 1회성 삭제 확인 버튼)
     var q = state.q.trim().toLowerCase();
     var shown = 0;
-    var rowsHtml = decisions.map(function (d) {
+    var rowsHtml = sortedDecisions(decisions).map(function (d) {
+      var tags = biasTags(d);
       var okCat = state.cat === "all" || d.category === state.cat;
       var okSt = state.status === "all" || d.outcome_status === state.status;
-      var text = (d.id + " " + d.hypothesis + " " + (d.actual_result || "")).toLowerCase();
+      var okBias = state.bias === "all" || tags.indexOf(state.bias) !== -1;
+      var text = (d.id + " " + d.hypothesis + " " + (d.actual_result || "") + " " +
+        tags.map(function (t) { return BIAS_LABEL[t]; }).join(" ")).toLowerCase();
       var okQ = !q || text.indexOf(q) !== -1;
-      var show = okCat && okSt && okQ;
+      var show = okCat && okSt && okBias && okQ;
       if (show) shown++;
       var isUser = !!d._user;
-      var del = isUser ? "<button type='button' class='row-del' data-id='" + esc(d.id) + "' title='내 기록 삭제'>삭제</button>" : "—";
-      return "<tr data-cat='" + esc(d.category) + "' data-status='" + esc(d.outcome_status) + "'" + (show ? "" : " style='display:none'") + ">" +
+      var del = "—";
+      if (isUser) {
+        if (state.pendingConfirmId === d.id) {
+          del = "<button type='button' class='row-del confirm' data-id='" + esc(d.id) + "'>정말 삭제?</button>" +
+            "<button type='button' class='row-del-cancel' data-id='" + esc(d.id) + "'>취소</button>";
+        } else {
+          del = "<button type='button' class='row-del' data-id='" + esc(d.id) + "' title='내 기록 삭제'>삭제</button>";
+        }
+      }
+      var tagBadges = tags.map(function (t) { return "<span class='bias-tag " + t + "'>" + esc(BIAS_LABEL[t]) + "</span>"; }).join(" ");
+      return "<tr data-cat='" + esc(d.category) + "' data-status='" + esc(d.outcome_status) + "' data-bias='" + esc(tags.join(" ")) + "'" + (show ? "" : " style='display:none'") + ">" +
         "<td class='nowrap'><strong>" + esc(d.id) + "</strong>" + (isUser ? " <span class='pill user'>내 기록</span>" : "") + "</td>" +
         "<td class='nowrap'>" + esc(d.date) + "</td>" +
         "<td class='nowrap'>" + esc(CATEGORY_LABEL[d.category] || d.category) + "</td>" +
@@ -457,16 +537,33 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
         "<td>" + esc(d.actual_result || "—") + "</td>" +
         "<td class='amount'>" + d.opportunity_cost.toLocaleString("ko-KR") + "원</td>" +
         "<td class='nowrap'>" + esc(d.review_date) + "</td>" +
+        "<td>" + (tagBadges || "—") + "</td>" +
         "<td class='nowrap'>" + del + "</td></tr>";
     }).join("");
-    $("logBody").innerHTML = rowsHtml;
+    $("logBody").innerHTML = shown ? rowsHtml
+      : "<tr class='empty-row'><td colspan='11'>조건에 맞는 결정이 없습니다 — 필터·검색을 바꾸거나 <button type='button' class='link-btn' id='clearFiltersBtn'>필터 초기화</button> 를 눌러 주세요.</td></tr>";
     $("logCount").textContent = shown + " / " + decisions.length + "건 표시";
     $("userCount").textContent = state.user.length + "건";
+
+    // 정렬 select · 되돌리기 바
+    var sortSel = $("logSort");
+    if (sortSel) sortSel.value = state.sort;
+    var undoBar = $("undoBar");
+    if (undoBar) {
+      if (state.lastDeleted) {
+        undoBar.hidden = false;
+        var utext = $("undoText");
+        if (utext) utext.textContent = "삭제됨: " + state.lastDeleted.entry.id + " — 되돌리기할 수 있습니다.";
+      } else {
+        undoBar.hidden = true;
+      }
+    }
 
     // 필터 버튼 active 상태
     document.querySelectorAll(".filter-btn").forEach(function (b) {
       var g = b.getAttribute("data-group"), v = b.getAttribute("data-value");
-      b.classList.toggle("active", (g === "cat" && v === state.cat) || (g === "status" && v === state.status));
+      b.classList.toggle("active", (g === "cat" && v === state.cat) || (g === "status" && v === state.status) ||
+        (g === "bias" && v === state.bias));
     });
   }
 
@@ -634,6 +731,9 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
     state.cat = "all";
     state.status = "all";
     state.q = "";
+    state.bias = "all";
+    state.pendingConfirmId = null;
+    state.lastDeleted = null;
     if ($("logSearch")) $("logSearch").value = "";
     try { window.localStorage.removeItem(STORAGE_KEY); } catch (err) { storageOk = false; }
     render();
@@ -664,13 +764,60 @@ code{background:#f2f4f7;border-radius:4px;padding:1px 5px;font-size:12px}
     render();
   });
   $("logBody").addEventListener("click", function (ev) {
+    var clearBtn = ev.target.closest ? ev.target.closest("button#clearFiltersBtn") : null;
+    if (clearBtn) {
+      state.cat = "all"; state.status = "all"; state.q = ""; state.bias = "all";
+      if ($("logSearch")) $("logSearch").value = "";
+      render();
+      return;
+    }
+    var cancelBtn = ev.target.closest ? ev.target.closest("button.row-del-cancel") : null;
+    if (cancelBtn) { state.pendingConfirmId = null; render(); return; }
     var btn = ev.target.closest ? ev.target.closest("button.row-del") : null;
     if (!btn) return;
     var id = btn.getAttribute("data-id");
-    state.user = state.user.filter(function (d) { return d.id !== id; });
+    if (state.pendingConfirmId !== id) { state.pendingConfirmId = id; render(); return; }
+    var idx = -1;
+    for (var i = 0; i < state.user.length; i++) if (state.user[i].id === id) { idx = i; break; }
+    if (idx === -1) { state.pendingConfirmId = null; render(); return; }
+    var entry = state.user[idx];
+    state.user.splice(idx, 1);
+    state.pendingConfirmId = null;
+    state.lastDeleted = { entry: entry, index: idx };
     saveUser();
     render();
-    setMsg("삭제됨: " + id, "");
+    setMsg("삭제됨: " + id + " — 아래 ‘되돌리기’ 버튼으로 복구할 수 있습니다.", "");
+  });
+
+  // ---------- v0.6 되돌리기(Undo) · 편향 태그 필터 · 정렬 ----------
+  var undoBtn = $("undoBtn");
+  if (undoBtn) undoBtn.addEventListener("click", function () {
+    if (!state.lastDeleted) return;
+    var pos = Math.max(0, Math.min(state.lastDeleted.index, state.user.length));
+    state.user.splice(pos, 0, state.lastDeleted.entry);
+    var id = state.lastDeleted.entry.id;
+    state.lastDeleted = null;
+    saveUser();
+    render();
+    setMsg("되돌렸습니다: " + id + " — 다시 내 기록에 복원했습니다.", "ok");
+  });
+  var undoDismiss = $("undoDismiss");
+  if (undoDismiss) undoDismiss.addEventListener("click", function () {
+    state.lastDeleted = null;
+    render();
+  });
+  var biasFiltersEl = $("biasFilters");
+  if (biasFiltersEl) biasFiltersEl.addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest(".filter-btn") : null;
+    if (!btn) return;
+    var val = btn.getAttribute("data-bias") || "all";
+    state.bias = (val !== "all" && state.bias === val) ? "all" : val;
+    render();
+  });
+  var logSortEl = $("logSort");
+  if (logSortEl) logSortEl.addEventListener("change", function () {
+    state.sort = logSortEl.value || "date_desc";
+    render();
   });
 
   // ---------- 초기화 ----------
